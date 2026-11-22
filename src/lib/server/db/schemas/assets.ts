@@ -7,32 +7,30 @@ import {
   unique,
   type AnySQLiteColumn,
 } from "drizzle-orm/sqlite-core";
-import { organizationAddresses, organizations } from "./organizations";
+import { sql } from "drizzle-orm";
 import {
   assetDisposalTypes,
   assetStatuses,
   depreciationFrequencies,
   depreciationMethods,
   depreciationScheduleStatuses,
-} from "#lib/validation-schemas/enums.ts";
+} from "#lib/enums/assets.ts";
 import { accounts, journals } from "./accounting";
-import { timestamps } from "./shared-fields";
-import { sql } from "drizzle-orm";
 import { warehouses } from "./inventories";
+import { organizationAddresses, organizations } from "./organizations";
 import { purchaseDocLineItems, purchaseDocs } from "./purchase";
 import { salesDocLineItems, salesDocs } from "./sales";
+import { timestamps, uuidText } from "./shared-fields";
 
 export const assetDepreciationRules = snakeCase.table(
   "asset_depreciation_rules",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
+    id: uuidText(),
     organizationId: text()
       .notNull()
-      .references(() => organizations.id),
+      .references(() => organizations.id, { onDelete: "cascade" }),
 
-    name: text().notNull(), // e.g., "Plant & Machinery - WDV 15%", "Computers - SLM 33.33%"
+    name: text().notNull(),
     code: text(),
     method: text({ enum: depreciationMethods })
       .notNull()
@@ -41,12 +39,10 @@ export const assetDepreciationRules = snakeCase.table(
       .notNull()
       .default("MONTHLY"),
 
-    // Rate in basis points (e.g., 1500 = 15.00% per annum; 0 for NONE)
     depreciationRate: integer().notNull().default(0),
-    usefulLifeMonths: integer(), // Optional life in months for SLM/schedule planning
-    salvageValuePercent: integer().notNull().default(0), // In bps (e.g., 500 = 5.00% residual/scrap value)
+    usefulLifeMonths: integer(),
+    salvageValuePercent: integer().notNull().default(0),
 
-    // Default Ledger Accounts for Automated Depreciation Postings
     assetAccountId: text()
       .notNull()
       .references(() => accounts.id),
@@ -63,10 +59,11 @@ export const assetDepreciationRules = snakeCase.table(
   },
   (table) => [
     check(
-      "chk_asset_dep_rules_non_negative",
+      "chk_asset_dep_rules_bounds",
       sql`${table.depreciationRate} >= 0 AND ${table.depreciationRate} <= 10000 AND ${table.salvageValuePercent} >= 0 AND ${table.salvageValuePercent} <= 10000 AND (${table.usefulLifeMonths} IS NULL OR ${table.usefulLifeMonths} > 0)`,
     ),
-    unique("unique_dep_rule_name_per_org").on(table.organizationId, table.name),
+    unique("uq_dep_rule_name_per_org").on(table.organizationId, table.name),
+    unique("uq_dep_rule_code_per_org").on(table.organizationId, table.code),
     index("idx_asset_dep_rules_org_active").on(
       table.organizationId,
       table.isActive,
@@ -77,40 +74,34 @@ export const assetDepreciationRules = snakeCase.table(
 export const assets = snakeCase.table(
   "assets",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
+    id: uuidText(),
     organizationId: text()
       .notNull()
-      .references(() => organizations.id),
+      .references(() => organizations.id, { onDelete: "cascade" }),
     parentId: text().references((): AnySQLiteColumn => assets.id),
 
-    // Identification & Location
     assetCode: text().notNull(),
     name: text().notNull(),
     serialNumber: text(),
     warehouseId: text().references(() => warehouses.id),
     locationAddressId: text().references(() => organizationAddresses.id),
 
-    // Purchase / Acquisition Traceability (Monetary amounts in minor units, e.g., paise)
     purchaseDocId: text().references(() => purchaseDocs.id),
     purchaseLineItemId: text().references(() => purchaseDocLineItems.id),
     purchaseJournalId: text().references(() => journals.id),
     purchaseDate: integer({ mode: "timestamp" }).notNull(),
-    capitalizedDate: integer({ mode: "timestamp" }).notNull(), // Date put to use / depreciation start
-    purchaseCost: integer().notNull(), // Capitalized cost in minor units
-    salvageValue: integer().notNull().default(0), // Residual/scrap floor in minor units
+    capitalizedDate: integer({ mode: "timestamp" }).notNull(),
+    purchaseCost: integer().notNull(),
+    salvageValue: integer().notNull().default(0),
 
-    // Depreciation Rule & Overrides
     depreciationRuleId: text()
       .notNull()
       .references(() => assetDepreciationRules.id),
-    depreciationMethod: text({ enum: depreciationMethods }), // Optional per-asset override
-    depreciationFrequency: text({ enum: depreciationFrequencies }), // Optional per-asset override
-    depreciationRate: integer(), // Optional rate override in bps (e.g., 1500 = 15.00%)
-    usefulLifeMonths: integer(), // Optional useful life override
+    depreciationMethod: text({ enum: depreciationMethods }),
+    depreciationFrequency: text({ enum: depreciationFrequencies }),
+    depreciationRate: integer(),
+    usefulLifeMonths: integer(),
 
-    // Ledger Accounts
     assetAccountId: text()
       .notNull()
       .references(() => accounts.id),
@@ -121,7 +112,6 @@ export const assets = snakeCase.table(
       .notNull()
       .references(() => accounts.id),
 
-    // Current Book State & Lifecycle
     accumulatedDepreciation: integer().notNull().default(0),
     status: text({ enum: assetStatuses }).notNull().default("DRAFT"),
     disposedAt: integer({ mode: "timestamp" }),
@@ -130,17 +120,14 @@ export const assets = snakeCase.table(
   },
   (table) => [
     check(
-      "chk_assets_non_negative_amounts",
+      "chk_assets_amounts",
       sql`${table.purchaseCost} >= 0 AND ${table.salvageValue} >= 0 AND ${table.accumulatedDepreciation} >= 0 AND ${table.salvageValue} <= ${table.purchaseCost}`,
     ),
     check(
-      "chk_assets_optional_overrides",
+      "chk_assets_overrides",
       sql`(${table.depreciationRate} IS NULL OR (${table.depreciationRate} >= 0 AND ${table.depreciationRate} <= 10000)) AND (${table.usefulLifeMonths} IS NULL OR ${table.usefulLifeMonths} > 0)`,
     ),
-    unique("unique_asset_code_per_org").on(
-      table.organizationId,
-      table.assetCode,
-    ),
+    unique("uq_asset_code_per_org").on(table.organizationId, table.assetCode),
     index("idx_assets_org_status").on(table.organizationId, table.status),
     index("idx_assets_org_rule").on(
       table.organizationId,
@@ -154,12 +141,10 @@ export const assets = snakeCase.table(
 export const assetDepreciationSchedules = snakeCase.table(
   "asset_depreciation_schedules",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
+    id: uuidText(),
     organizationId: text()
       .notNull()
-      .references(() => organizations.id),
+      .references(() => organizations.id, { onDelete: "cascade" }),
     assetId: text()
       .notNull()
       .references(() => assets.id, { onDelete: "cascade" }),
@@ -169,11 +154,9 @@ export const assetDepreciationSchedules = snakeCase.table(
     periodEndDate: integer({ mode: "timestamp" }).notNull(),
     postingDate: integer({ mode: "timestamp" }).notNull(),
 
-    // Rule & Rate Snapshot Used to Compute This Row
     method: text({ enum: depreciationMethods }).notNull(),
     rateBps: integer().notNull().default(0),
 
-    // Book Value & Depreciation Amounts in Minor Units (paise)
     openingBookValue: integer().notNull(),
     depreciationAmount: integer().notNull(),
     closingBookValue: integer().notNull(),
@@ -194,7 +177,7 @@ export const assetDepreciationSchedules = snakeCase.table(
       "chk_dep_schedule_posted_link",
       sql`${table.status} != 'POSTED' OR ${table.journalId} IS NOT NULL`,
     ),
-    unique("unique_dep_schedule_asset_period").on(
+    unique("uq_dep_schedule_asset_period").on(
       table.assetId,
       table.periodStartDate,
       table.periodEndDate,
@@ -212,12 +195,10 @@ export const assetDepreciationSchedules = snakeCase.table(
 export const assetDisposals = snakeCase.table(
   "asset_disposals",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
+    id: uuidText(),
     organizationId: text()
       .notNull()
-      .references(() => organizations.id),
+      .references(() => organizations.id, { onDelete: "cascade" }),
     assetId: text()
       .notNull()
       .references(() => assets.id),
@@ -225,15 +206,13 @@ export const assetDisposals = snakeCase.table(
     disposalType: text({ enum: assetDisposalTypes }).notNull(),
     disposalDate: integer({ mode: "timestamp" }).notNull(),
 
-    // Monetary Values in Minor Units (paise)
     grossCostAtDisposal: integer().notNull(),
     accumulatedDepreciationAtDisposal: integer().notNull(),
     netBookValue: integer().notNull(),
-    proceedsAmount: integer().notNull().default(0), // Sale/scrap consideration (0 for pure write-off)
-    disposalExpenses: integer().notNull().default(0), // Removal/brokerage costs if tracked separately
-    gainOrLossAmount: integer().notNull().default(0), // Signed minor units: positive = gain, negative = loss
+    proceedsAmount: integer().notNull().default(0),
+    disposalExpenses: integer().notNull().default(0),
+    gainOrLossAmount: integer().notNull().default(0),
 
-    // Ledger & Document Links
     gainOrLossAccountId: text().references(() => accounts.id),
     journalId: text().references(() => journals.id),
     salesDocId: text().references(() => salesDocs.id),
@@ -245,10 +224,10 @@ export const assetDisposals = snakeCase.table(
   },
   (table) => [
     check(
-      "chk_asset_disposals_non_negative_components",
+      "chk_asset_disposals_non_negative",
       sql`${table.grossCostAtDisposal} >= 0 AND ${table.accumulatedDepreciationAtDisposal} >= 0 AND ${table.netBookValue} >= 0 AND ${table.proceedsAmount} >= 0 AND ${table.disposalExpenses} >= 0`,
     ),
-    unique("unique_disposal_per_asset").on(table.assetId),
+    unique("uq_disposal_per_asset").on(table.assetId),
     index("idx_asset_disposals_org_date").on(
       table.organizationId,
       table.disposalDate,

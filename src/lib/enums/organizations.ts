@@ -1,0 +1,13 @@
+export const organizationTypes = [
+  "PROPRIETORSHIP",
+  "PARTNERSHIP",
+  "LIMITED_LIABILITY_PARTNERSHIP",
+  "ONE_PERSON_COMPANY",
+  "PRIVATE_LIMITED_COMPANY",
+  "PUBLIC_LIMITED_COMPANY",
+  "NON_PROFIT_ORGANIZATION",
+  "REGISTERED_TRUST",
+  "REGISTERED_SOCIETY",
+  "OTHER_COMMERCIAL_ORGANIZATION",
+] as const;
+export type OrganizationType = (typeof organizationTypes)[number];

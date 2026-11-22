@@ -1,13 +1,23 @@
-import { salutations } from "#lib/validation-schemas/enums.ts";
+import { integer, text } from "drizzle-orm/sqlite-core";
+import { salutations } from "#lib/enums/shared.ts";
 import {
   indianDistricts,
   indianStateNames,
 } from "#lib/validation-schemas/states.ts";
-import { integer, text } from "drizzle-orm/sqlite-core";
+
+export const uuidText = () =>
+  text()
+    .primaryKey()
+    .$default(() => Bun.randomUUIDv7());
 
 export const timestamps = {
-  createdAt: integer({ mode: "timestamp" }).$default(() => new Date()),
-  updatedAt: integer({ mode: "timestamp" }).$onUpdate(() => new Date()),
+  createdAt: integer({ mode: "timestamp" })
+    .notNull()
+    .$default(() => new Date()),
+  updatedAt: integer({ mode: "timestamp" })
+    .notNull()
+    .$default(() => new Date())
+    .$onUpdate(() => new Date()),
 };
 
 export const addressFields = {

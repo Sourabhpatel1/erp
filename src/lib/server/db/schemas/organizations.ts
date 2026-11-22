@@ -1,16 +1,17 @@
-import { organizationTypes } from "#lib/validation-schemas/enums.ts";
 import { check, integer, snakeCase, text } from "drizzle-orm/sqlite-core";
-import { addressFields, contactFields, timestamps } from "./shared-fields";
 import { sql } from "drizzle-orm";
+import { organizationTypes } from "#lib/enums/organizations.ts";
+import {
+  addressFields,
+  contactFields,
+  timestamps,
+  uuidText,
+} from "./shared-fields";
 
 export const organizations = snakeCase.table(
   "organizations",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
-
-    //General Details
+    id: uuidText(),
     name: text().unique().notNull(),
     type: text({ enum: organizationTypes }).notNull(),
     registrationId: text(),
@@ -18,43 +19,41 @@ export const organizations = snakeCase.table(
     contactNumber: text(),
     websiteUrl: text(),
 
-    //Financial Year
-    fyStatDate: integer(),
+    fyStartDate: integer(),
     fyStartMonth: integer(),
     fyEndDate: integer(),
     fyEndMonth: integer(),
 
-    //GST DETAILS
-    gstRegistration: integer({ mode: "boolean" }).default(false),
+    gstRegistration: integer({ mode: "boolean" }).notNull().default(false),
     gstin: text(),
     ...timestamps,
   },
   (table) => [
     check(
-      "check_gstin_for_registered_organizations",
+      "chk_org_gstin_consistency",
       sql`(${table.gstRegistration} = 1 AND ${table.gstin} IS NOT NULL) OR (${table.gstRegistration} = 0 AND ${table.gstin} IS NULL)`,
+    ),
+    check(
+      "chk_org_fy_months",
+      sql`(${table.fyStartMonth} IS NULL OR (${table.fyStartMonth} BETWEEN 1 AND 12)) AND (${table.fyEndMonth} IS NULL OR (${table.fyEndMonth} BETWEEN 1 AND 12))`,
     ),
   ],
 );
 
 export const organizationAddresses = snakeCase.table("organization_addresses", {
-  id: text()
-    .primaryKey()
-    .$default(() => Bun.randomUUIDv7()),
+  id: uuidText(),
   organizationId: text()
     .notNull()
-    .references(() => organizations.id),
+    .references(() => organizations.id, { onDelete: "cascade" }),
   ...addressFields,
   ...timestamps,
 });
 
 export const organizationContacts = snakeCase.table("organization_contacts", {
-  id: text()
-    .primaryKey()
-    .$default(() => Bun.randomUUIDv7()),
+  id: uuidText(),
   organizationId: text()
     .notNull()
-    .references(() => organizations.id),
+    .references(() => organizations.id, { onDelete: "cascade" }),
   ...contactFields,
   ...timestamps,
 });

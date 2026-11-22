@@ -1,71 +1,62 @@
-import { sql } from "drizzle-orm";
 import {
   check,
   index,
   integer,
-  sqliteTable,
+  snakeCase,
   text,
-  uniqueIndex,
+  unique,
 } from "drizzle-orm/sqlite-core";
-import { organizations } from "./organizations";
-import { timestamps } from "./shared-fields";
+import { sql } from "drizzle-orm";
+import { taxComponentTypes } from "#lib/enums/taxes.ts";
 import { accounts } from "./accounting";
-import { taxComponentTypes } from "#lib/validation-schemas/enums.ts";
+import { organizations } from "./organizations";
+import { timestamps, uuidText } from "./shared-fields";
 
-export const taxes = sqliteTable(
+export const taxes = snakeCase.table(
   "taxes",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
+    id: uuidText(),
     organizationId: text()
       .notNull()
-      .references(() => organizations.id),
-
-    name: text().notNull(), // e.g., "GST 18% Intra-State", "GST 18% Inter-State"
-    totalRate: integer().notNull(), // e.g., 1800 = 18.00%, 250 = 2.50%
-    outOfStateSupply: integer({ mode: "boolean" }).notNull().default(false),
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    name: text().notNull(),
+    code: text(),
+    rateBps: integer().notNull().default(0),
+    isCompound: integer({ mode: "boolean" }).notNull().default(false),
     isActive: integer({ mode: "boolean" }).notNull().default(true),
     description: text(),
     ...timestamps,
   },
   (table) => [
     check(
-      "chk_taxes_total_rate_bps_non_negative",
-      sql`${table.totalRate} >= 0`,
+      "chk_taxes_rate_bps",
+      sql`${table.rateBps} >= 0 AND ${table.rateBps} <= 10000`,
     ),
-    uniqueIndex("uq_taxes_tenant_name").on(table.organizationId, table.name),
-    index("idx_taxes_tenant_rate_scope").on(
-      table.organizationId,
-      table.totalRate,
-      table.outOfStateSupply,
-    ),
+    unique("uq_tax_name_per_org").on(table.organizationId, table.name),
+    unique("uq_tax_code_per_org").on(table.organizationId, table.code),
+    index("idx_taxes_org_active").on(table.organizationId, table.isActive),
   ],
 );
 
-export const taxComponents = sqliteTable(
+export const taxComponents = snakeCase.table(
   "tax_components",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
+    id: uuidText(),
     taxId: text()
       .notNull()
       .references(() => taxes.id, { onDelete: "cascade" }),
-    componentType: text({ enum: taxComponentTypes }).notNull().default("OTHER"),
-    rate: integer().notNull(),
-    description: text(),
-    liabilityAccountId: text("liability_account_id").references(
-      () => accounts.id,
-      { onDelete: "restrict" },
-    ),
-    assetAccountId: text("asset_account_id").references(() => accounts.id, {
-      onDelete: "restrict",
-    }),
+    accountId: text().references(() => accounts.id),
+    componentType: text({ enum: taxComponentTypes }).notNull(),
+    name: text().notNull(),
+    rateBps: integer().notNull().default(0),
+    sortOrder: integer().notNull().default(1),
     ...timestamps,
   },
   (table) => [
-    check("chk_tax_components_rate_bps_non_negative", sql`${table.rate} >= 0`),
+    check(
+      "chk_tax_components_rate_order",
+      sql`${table.rateBps} >= 0 AND ${table.rateBps} <= 10000 AND ${table.sortOrder} > 0`,
+    ),
     index("idx_tax_components_tax_id").on(table.taxId),
   ],
 );

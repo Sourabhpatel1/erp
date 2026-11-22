@@ -1,4 +1,3 @@
-import { sql } from "drizzle-orm";
 import {
   check,
   index,
@@ -7,24 +6,25 @@ import {
   text,
   unique,
 } from "drizzle-orm/sqlite-core";
+import { sql } from "drizzle-orm";
+import {
+  docWorkflowStatuses,
+  purchaseAndSaleDocTypes,
+} from "#lib/enums/documents.ts";
+import { accounts, journals } from "./accounting";
+import { productStock, products, services, warehouses } from "./inventories";
 import { organizationAddresses, organizations } from "./organizations";
 import { vendorAddresses, vendors } from "./parties";
-import { products, productStock, services, warehouses } from "./inventories";
-import { accounts, journals } from "./accounting";
+import { timestamps, uuidText } from "./shared-fields";
 import { taxes } from "./taxes";
-import { timestamps } from "./shared-fields";
-import { purchaseAndSaleDocTypes } from "#lib/validation-schemas/enums.ts";
-import { docWorkflowStatuses } from "./sales";
 
 export const purchaseTerms = snakeCase.table(
   "purchase_terms",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
+    id: uuidText(),
     organizationId: text()
       .notNull()
-      .references(() => organizations.id),
+      .references(() => organizations.id, { onDelete: "cascade" }),
     forDocType: text({ enum: purchaseAndSaleDocTypes }),
     title: text().notNull(),
     terms: text().notNull(),
@@ -33,7 +33,7 @@ export const purchaseTerms = snakeCase.table(
     ...timestamps,
   },
   (table) => [
-    unique("unique_purchase_terms_title_per_org").on(
+    unique("uq_purchase_terms_title_per_org").on(
       table.organizationId,
       table.title,
     ),
@@ -47,12 +47,10 @@ export const purchaseTerms = snakeCase.table(
 export const purchaseDocs = snakeCase.table(
   "purchase_document",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
+    id: uuidText(),
     organizationId: text()
       .notNull()
-      .references(() => organizations.id),
+      .references(() => organizations.id, { onDelete: "cascade" }),
     vendorId: text()
       .notNull()
       .references(() => vendors.id),
@@ -100,7 +98,7 @@ export const purchaseDocs = snakeCase.table(
       "chk_purchase_docs_posted_timestamp",
       sql`${table.status} != 'POSTED' OR ${table.postedAt} IS NOT NULL`,
     ),
-    unique("unique_purchase_doc_number_per_org_type").on(
+    unique("uq_purchase_doc_number_per_org_type").on(
       table.organizationId,
       table.type,
       table.number,
@@ -123,9 +121,7 @@ export const purchaseDocs = snakeCase.table(
 export const purchaseDocLineItems = snakeCase.table(
   "purchase_doc_line_items",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
+    id: uuidText(),
     purchaseDocId: text()
       .notNull()
       .references(() => purchaseDocs.id, { onDelete: "cascade" }),
@@ -138,11 +134,9 @@ export const purchaseDocLineItems = snakeCase.table(
     accountId: text().references(() => accounts.id),
     taxId: text().references(() => taxes.id),
 
-    // Snapshot of HSN/SAC & Rate at Billing Time (rate in bps, e.g., 1800 = 18%)
     hsnOrSacCode: text(),
     taxRate: integer().notNull().default(0),
 
-    // Quantities & Discounts (minor units for price/discountAmount; bps for discountPercent)
     price: integer().notNull(),
     quantity: integer().notNull(),
     discountPercent: integer().notNull().default(0),

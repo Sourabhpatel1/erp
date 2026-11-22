@@ -1,28 +1,33 @@
 import {
   check,
+  index,
   integer,
   snakeCase,
   text,
   unique,
 } from "drizzle-orm/sqlite-core";
-import { organizations } from "./organizations";
-import { organizationTypes } from "#lib/validation-schemas/enums.ts";
-import { accounts } from "./accounting";
-import { addressFields, contactFields, timestamps } from "./shared-fields";
 import { sql } from "drizzle-orm";
+import { organizationTypes } from "#lib/enums/organizations.ts";
+import { accounts } from "./accounting";
+import { organizations } from "./organizations";
+import {
+  addressFields,
+  contactFields,
+  timestamps,
+  uuidText,
+} from "./shared-fields";
 
 export const customers = snakeCase.table(
   "customers",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
+    id: uuidText(),
     organizationId: text()
       .notNull()
-      .references(() => organizations.id),
+      .references(() => organizations.id, { onDelete: "cascade" }),
     accountId: text()
       .notNull()
       .references(() => accounts.id),
+
     name: text().notNull(),
     type: text({ enum: organizationTypes }).notNull(),
     gstRegistration: integer({ mode: "boolean" }).notNull().default(false),
@@ -31,33 +36,31 @@ export const customers = snakeCase.table(
     ...timestamps,
   },
   (table) => [
-    unique("unique_customer_name_per_org").on(table.organizationId, table.name),
-    unique("unique_customer_gst_per_org").on(table.organizationId, table.gstin),
     check(
-      "check_gstin_for_registered_customers",
+      "chk_customer_gstin_consistency",
       sql`(${table.gstRegistration} = 1 AND ${table.gstin} IS NOT NULL) OR (${table.gstRegistration} = 0 AND ${table.gstin} IS NULL)`,
     ),
+    unique("uq_customer_name_per_org").on(table.organizationId, table.name),
+    unique("uq_customer_gst_per_org").on(table.organizationId, table.gstin),
+    unique("uq_customer_code_per_org").on(table.organizationId, table.code),
+    index("idx_customers_org_name").on(table.organizationId, table.name),
   ],
 );
 
 export const customerAddresses = snakeCase.table("customer_addresses", {
-  id: text()
-    .primaryKey()
-    .$default(() => Bun.randomUUIDv7()),
+  id: uuidText(),
   customerId: text()
     .notNull()
-    .references(() => customers.id),
+    .references(() => customers.id, { onDelete: "cascade" }),
   ...addressFields,
   ...timestamps,
 });
 
 export const customerContacts = snakeCase.table("customer_contacts", {
-  id: text()
-    .primaryKey()
-    .$default(() => Bun.randomUUIDv7()),
+  id: uuidText(),
   customerId: text()
     .notNull()
-    .references(() => customers.id),
+    .references(() => customers.id, { onDelete: "cascade" }),
   ...contactFields,
   ...timestamps,
 });
@@ -65,15 +68,14 @@ export const customerContacts = snakeCase.table("customer_contacts", {
 export const vendors = snakeCase.table(
   "vendors",
   {
-    id: text()
-      .primaryKey()
-      .$default(() => Bun.randomUUIDv7()),
+    id: uuidText(),
     organizationId: text()
       .notNull()
-      .references(() => organizations.id),
+      .references(() => organizations.id, { onDelete: "cascade" }),
     accountId: text()
       .notNull()
       .references(() => accounts.id),
+
     name: text().notNull(),
     type: text({ enum: organizationTypes }).notNull(),
     gstRegistration: integer({ mode: "boolean" }).notNull().default(false),
@@ -81,35 +83,32 @@ export const vendors = snakeCase.table(
     code: text(),
     ...timestamps,
   },
-
   (table) => [
-    unique("unique_vendor_name_per_org").on(table.organizationId, table.name),
-    unique("unique_vendor_gst_per_org").on(table.organizationId, table.gstin),
     check(
-      "check_gstin_for_registered_vendors",
+      "chk_vendor_gstin_consistency",
       sql`(${table.gstRegistration} = 1 AND ${table.gstin} IS NOT NULL) OR (${table.gstRegistration} = 0 AND ${table.gstin} IS NULL)`,
     ),
+    unique("uq_vendor_name_per_org").on(table.organizationId, table.name),
+    unique("uq_vendor_gst_per_org").on(table.organizationId, table.gstin),
+    unique("uq_vendor_code_per_org").on(table.organizationId, table.code),
+    index("idx_vendors_org_name").on(table.organizationId, table.name),
   ],
 );
 
 export const vendorAddresses = snakeCase.table("vendor_addresses", {
-  id: text()
-    .primaryKey()
-    .$default(() => Bun.randomUUIDv7()),
+  id: uuidText(),
   vendorId: text()
     .notNull()
-    .references(() => vendors.id),
+    .references(() => vendors.id, { onDelete: "cascade" }),
   ...addressFields,
   ...timestamps,
 });
 
 export const vendorContacts = snakeCase.table("vendor_contacts", {
-  id: text()
-    .primaryKey()
-    .$default(() => Bun.randomUUIDv7()),
+  id: uuidText(),
   vendorId: text()
     .notNull()
-    .references(() => vendors.id),
+    .references(() => vendors.id, { onDelete: "cascade" }),
   ...contactFields,
   ...timestamps,
 });
