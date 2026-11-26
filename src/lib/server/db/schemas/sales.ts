@@ -160,3 +160,9 @@ export const salesDocLineItems = snakeCase.table(
     index("idx_sales_line_items_stock_id").on(table.productStockId),
   ],
 );
+
+export type SalesDoc = typeof salesDocs.$inferSelect;
+export type NewSalesDoc = typeof salesDocs.$inferInsert;
+export type SalesDocLineItem = typeof salesDocLineItems.$inferSelect;
+export type NewSalesDocLineItem = typeof salesDocLineItems.$inferInsert;
+export type SalesTerm = typeof salesTerms.$inferSelect;

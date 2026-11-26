@@ -60,3 +60,8 @@ export const taxComponents = snakeCase.table(
     index("idx_tax_components_tax_id").on(table.taxId),
   ],
 );
+
+export type Tax = typeof taxes.$inferSelect;
+export type NewTax = typeof taxes.$inferInsert;
+export type TaxComponent = typeof taxComponents.$inferSelect;
+export type NewTaxComponent = typeof taxComponents.$inferInsert;

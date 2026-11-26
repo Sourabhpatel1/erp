@@ -112,3 +112,12 @@ export const vendorContacts = snakeCase.table("vendor_contacts", {
   ...contactFields,
   ...timestamps,
 });
+
+export type Customer = typeof customers.$inferSelect;
+export type NewCustomer = typeof customers.$inferInsert;
+export type CustomerAddress = typeof customerAddresses.$inferSelect;
+export type CustomerContact = typeof customerContacts.$inferSelect;
+export type Vendor = typeof vendors.$inferSelect;
+export type NewVendor = typeof vendors.$inferInsert;
+export type VendorAddress = typeof vendorAddresses.$inferSelect;
+export type VendorContact = typeof vendorContacts.$inferSelect;

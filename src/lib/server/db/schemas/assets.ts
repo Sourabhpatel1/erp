@@ -240,3 +240,12 @@ export const assetDisposals = snakeCase.table(
     index("idx_asset_disposals_sales_doc").on(table.salesDocId),
   ],
 );
+
+export type Asset = typeof assets.$inferSelect;
+export type NewAsset = typeof assets.$inferInsert;
+export type AssetDepreciationRule = typeof assetDepreciationRules.$inferSelect;
+export type NewAssetDepreciationRule = typeof assetDepreciationRules.$inferInsert;
+export type AssetDepreciationSchedule = typeof assetDepreciationSchedules.$inferSelect;
+export type NewAssetDepreciationSchedule = typeof assetDepreciationSchedules.$inferInsert;
+export type AssetDisposal = typeof assetDisposals.$inferSelect;
+export type NewAssetDisposal = typeof assetDisposals.$inferInsert;

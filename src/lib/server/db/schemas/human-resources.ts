@@ -334,3 +334,20 @@ export const payslipComponents = snakeCase.table(
     index("idx_payslip_comp_account_id").on(table.accountId),
   ],
 );
+
+export type Department = typeof departments.$inferSelect;
+export type NewDepartment = typeof departments.$inferInsert;
+export type Employee = typeof employees.$inferSelect;
+export type NewEmployee = typeof employees.$inferInsert;
+export type SalaryStructure = typeof salaryStructures.$inferSelect;
+export type NewSalaryStructure = typeof salaryStructures.$inferInsert;
+export type SalaryStructureComponent = typeof salaryStructureComponents.$inferSelect;
+export type NewSalaryStructureComponent = typeof salaryStructureComponents.$inferInsert;
+export type EmployeeSalaryAssignment = typeof employeeSalaryAssignments.$inferSelect;
+export type NewEmployeeSalaryAssignment = typeof employeeSalaryAssignments.$inferInsert;
+export type PayrollRun = typeof payrollRuns.$inferSelect;
+export type NewPayrollRun = typeof payrollRuns.$inferInsert;
+export type Payslip = typeof payslips.$inferSelect;
+export type NewPayslip = typeof payslips.$inferInsert;
+export type PayslipComponent = typeof payslipComponents.$inferSelect;
+export type NewPayslipComponent = typeof payslipComponents.$inferInsert;

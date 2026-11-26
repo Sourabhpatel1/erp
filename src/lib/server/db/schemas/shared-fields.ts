@@ -29,6 +29,7 @@ export const addressFields = {
   postalCode: text().notNull(),
   emailAddress: text(),
   contactNumber: text(),
+  isDefault: integer({ mode: "boolean" }).notNull().default(false),
 };
 
 export const contactFields = {
@@ -38,4 +39,5 @@ export const contactFields = {
   emailAddress: text().notNull(),
   contactNumber: text().notNull(),
   comments: text(),
+  isDefault: integer({ mode: "boolean" }).notNull().default(false),
 };

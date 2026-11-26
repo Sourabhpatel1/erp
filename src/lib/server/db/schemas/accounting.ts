@@ -103,3 +103,10 @@ export const journalEntries = snakeCase.table(
     index("idx_journal_entries_account_id").on(table.accountId),
   ],
 );
+
+export type Account = typeof accounts.$inferSelect;
+export type NewAccount = typeof accounts.$inferInsert;
+export type Journal = typeof journals.$inferSelect;
+export type NewJournal = typeof journals.$inferInsert;
+export type JournalEntry = typeof journalEntries.$inferSelect;
+export type NewJournalEntry = typeof journalEntries.$inferInsert;

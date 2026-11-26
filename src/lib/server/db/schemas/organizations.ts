@@ -57,3 +57,8 @@ export const organizationContacts = snakeCase.table("organization_contacts", {
   ...contactFields,
   ...timestamps,
 });
+
+export type Organization = typeof organizations.$inferSelect;
+export type NewOrganization = typeof organizations.$inferInsert;
+export type OrganizationAddress = typeof organizationAddresses.$inferSelect;
+export type OrganizationContact = typeof organizationContacts.$inferSelect;
