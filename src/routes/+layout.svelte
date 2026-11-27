@@ -45,6 +45,7 @@
     icon: any;
     badge?: string;
     exact?: boolean;
+    modules?: string[];
   }
 
   interface NavSection {
@@ -62,52 +63,65 @@
     {
       title: "Finance & Accounting",
       items: [
-        { label: "Chart of Accounts", href: "/accounting", icon: BookOpen, exact: true },
-        { label: "Journal Vouchers", href: "/accounting/journals", icon: ReceiptText },
-        { label: "Financial Reports", href: "/accounting/reports", icon: FileText, exact: true },
-        { label: "GST Tax Returns", href: "/accounting/reports/gst", icon: Percent },
+        { label: "Chart of Accounts", href: "/accounting", icon: BookOpen, exact: true, modules: ["ACCOUNTS"] },
+        { label: "Journal Vouchers", href: "/accounting/journals", icon: ReceiptText, modules: ["JOURNAL_VOUCHERS"] },
+        { label: "Financial Reports", href: "/accounting/reports", icon: FileText, exact: true, modules: ["FINANCIAL_REPORTS"] },
+        { label: "GST Tax Returns", href: "/accounting/reports/gst", icon: Percent, modules: ["FINANCIAL_REPORTS", "TAXES"] },
       ],
     },
     {
       title: "Sales & Invoicing",
       items: [
-        { label: "Sales Register", href: "/sales", icon: ShoppingCart, exact: true },
-        { label: "New Sales Document", href: "/sales/new", icon: PlusCircle, exact: true },
-        { label: "Customers Directory", href: "/parties?tab=customers", icon: Users },
+        { label: "Sales Register", href: "/sales", icon: ShoppingCart, exact: true, modules: ["SALES_INVOICES", "SALES_ORDERS", "SALES_QUOTATIONS", "SALES_RETURNS"] },
+        { label: "New Sales Document", href: "/sales/new", icon: PlusCircle, exact: true, modules: ["SALES_INVOICES", "SALES_ORDERS", "SALES_QUOTATIONS", "SALES_RETURNS"] },
+        { label: "Customers Directory", href: "/parties?tab=customers", icon: Users, modules: ["CUSTOMERS"] },
       ],
     },
     {
       title: "Purchases & Procurement",
       items: [
-        { label: "Purchase Register", href: "/purchase", icon: ShoppingBag, exact: true },
-        { label: "New Purchase Bill", href: "/purchase/new", icon: PlusCircle, exact: true },
-        { label: "Vendors Directory", href: "/parties?tab=vendors", icon: Building },
+        { label: "Purchase Register", href: "/purchase", icon: ShoppingBag, exact: true, modules: ["PURCHASE_INVOICES", "PURCHASE_ORDERS", "PURCHASE_QUOTATIONS", "PURCHASE_RETURNS"] },
+        { label: "New Purchase Bill", href: "/purchase/new", icon: PlusCircle, exact: true, modules: ["PURCHASE_INVOICES", "PURCHASE_ORDERS", "PURCHASE_QUOTATIONS", "PURCHASE_RETURNS"] },
+        { label: "Vendors Directory", href: "/parties?tab=vendors", icon: Building, modules: ["VENDORS"] },
       ],
     },
     {
       title: "Inventory & Warehousing",
       items: [
-        { label: "Stock Balances & Batches", href: "/inventory/stock", icon: Boxes },
-        { label: "Item Masters", href: "/inventory", icon: Package, exact: true },
-        { label: "Movements Audit Ledger", href: "/inventory/movements", icon: History },
+        { label: "Stock Balances & Batches", href: "/inventory/stock", icon: Boxes, modules: ["STOCK_REPORTS", "STOCK_ACCOUNTING"] },
+        { label: "Item Masters", href: "/inventory", icon: Package, exact: true, modules: ["PRODUCTS", "SERVICES", "WAREHOUSES"] },
+        { label: "Movements Audit Ledger", href: "/inventory/movements", icon: History, modules: ["STOCK_REPORTS", "STOCK_ACCOUNTING"] },
       ],
     },
     {
       title: "Assets & Human Resources",
       items: [
-        { label: "Fixed Assets", href: "/assets", icon: Landmark },
-        { label: "HR & Payroll", href: "/hr", icon: UserCheck },
+        { label: "Fixed Assets", href: "/assets", icon: Landmark, modules: ["ASSETS"] },
+        { label: "HR & Payroll", href: "/hr", icon: UserCheck, modules: ["EMPLOYEES", "PAYROLL"] },
       ],
     },
     {
       title: "Organization & Settings",
       items: [
-        { label: "All Organizations", href: "/org", icon: Building2, exact: true },
-        { label: "+ Create Organization", href: "/org/new", icon: PlusCircle, exact: true },
-        { label: "Tax Masters", href: "/settings/taxes", icon: Calculator },
+        { label: "All Organizations", href: "/org", icon: Building2, exact: true, modules: ["ORGANIZATIONS"] },
+        { label: "+ Create Organization", href: "/org/new", icon: PlusCircle, exact: true, modules: ["ORGANIZATIONS"] },
+        { label: "Tax Masters", href: "/settings/taxes", icon: Calculator, modules: ["TAXES"] },
       ],
     },
   ];
+
+  const visibleNavSections = $derived(
+    navSections
+      .map((sec) => ({
+        ...sec,
+        items: sec.items.filter(
+          (item) =>
+            !item.modules ||
+            item.modules.some((m) => (data.allowedModules ?? []).includes(m as any))
+        ),
+      }))
+      .filter((sec) => sec.items.length > 0)
+  );
 
   function isItemActive(item: NavLink, url: { pathname: string; searchParams: { get: (name: string) => string | null } }): boolean {
     const [itemPath, itemQuery] = item.href.split("?");
@@ -190,7 +204,7 @@
 
       <!-- Navigation Sections: ONLY this section scrolls within sidebar -->
       <nav class="flex-1 min-h-0 px-3 py-3 space-y-4 overflow-y-auto">
-        {#each navSections as section}
+        {#each visibleNavSections as section}
           <div>
             <div class="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
               {section.title}
@@ -220,25 +234,39 @@
           </div>
         {/each}
 
-        <!-- Administration Section (for System Admin) -->
-        {#if data.isSystemAdmin}
+        <!-- Administration Section (for System & Org Admins) -->
+        {#if data.isSystemAdmin || data.isOrgAdmin}
           <div class="pt-2">
             <div class="px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
-              System Administration
+              Administration
             </div>
             <div class="space-y-0.5">
               <a
-                href="/admin/users"
-                class="flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors {page.url.pathname.startsWith('/admin/users')
+                href="/admin/access"
+                class="flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors {page.url.pathname.startsWith('/admin/access')
                   ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
                   : 'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}"
               >
                 <div class="flex items-center gap-2">
                   <ShieldCheck class="h-4 w-4 shrink-0" />
-                  <span>User Provisioning</span>
+                  <span>Access & Permissions</span>
                 </div>
-                <span class="text-[9px] px-1.5 py-0.5 rounded bg-primary/15 font-semibold text-primary">SysAdmin</span>
+                <span class="text-[9px] px-1.5 py-0.5 rounded bg-primary/15 font-semibold text-primary">Admin</span>
               </a>
+              {#if data.isSystemAdmin}
+                <a
+                  href="/admin/users"
+                  class="flex items-center justify-between px-2.5 py-1.5 rounded-md text-xs font-medium transition-colors {page.url.pathname.startsWith('/admin/users')
+                    ? 'bg-primary text-primary-foreground font-semibold shadow-xs'
+                    : 'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'}"
+                >
+                  <div class="flex items-center gap-2">
+                    <Users class="h-4 w-4 shrink-0" />
+                    <span>User Provisioning</span>
+                  </div>
+                  <span class="text-[9px] px-1.5 py-0.5 rounded bg-primary/15 font-semibold text-primary">SysAdmin</span>
+                </a>
+              {/if}
             </div>
           </div>
         {/if}

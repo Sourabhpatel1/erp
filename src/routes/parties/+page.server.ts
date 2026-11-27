@@ -11,6 +11,7 @@ import {
   vendorContacts,
 } from "$lib/server/db/schemas/parties";
 import { accounts } from "$lib/server/db/schemas/accounting";
+import { getCustomerLedger, getVendorLedger } from "$lib/server/accounting/party-ledger";
 import { organizationTypes, type OrganizationType } from "$lib/enums/organizations";
 import { salutations, type Salutation } from "$lib/enums/shared";
 import { indiaStates, type StateName, type DistrictName } from "$lib/validation-schemas/states";
@@ -32,24 +33,31 @@ export const load: PageServerLoad = async ({ locals }) => {
   const allCustAddresses = await db.select().from(customerAddresses);
   const allCustContacts = await db.select().from(customerContacts);
 
-  const populatedCustomers = orgCustomers.map((cust) => ({
-    ...cust,
-    addresses: allCustAddresses.filter((a) => a.customerId === cust.id),
-    contacts: allCustContacts.filter((c) => c.customerId === cust.id),
-  }));
-
-  // Query vendors with their addresses and contacts
   const orgVendors = await db
     .select()
     .from(vendors)
     .where(eq(vendors.organizationId, orgId))
     .orderBy(asc(vendors.name));
 
+  const [customerLedgers, vendorLedgers] = await Promise.all([
+    Promise.all(orgCustomers.map((c) => getCustomerLedger(orgId, c.id))),
+    Promise.all(orgVendors.map((v) => getVendorLedger(orgId, v.id))),
+  ]);
+
+  const populatedCustomers = orgCustomers.map((cust, i) => ({
+    ...cust,
+    balance: customerLedgers[i]?.balance ?? 0,
+    addresses: allCustAddresses.filter((a) => a.customerId === cust.id),
+    contacts: allCustContacts.filter((c) => c.customerId === cust.id),
+  }));
+
+  // Query vendors with their addresses and contacts
   const allVendAddresses = await db.select().from(vendorAddresses);
   const allVendContacts = await db.select().from(vendorContacts);
 
-  const populatedVendors = orgVendors.map((vend) => ({
+  const populatedVendors = orgVendors.map((vend, i) => ({
     ...vend,
+    balance: vendorLedgers[i]?.balance ?? 0,
     addresses: allVendAddresses.filter((a) => a.vendorId === vend.id),
     contacts: allVendContacts.filter((c) => c.vendorId === vend.id),
   }));

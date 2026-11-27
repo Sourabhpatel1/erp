@@ -148,4 +148,78 @@ export const actions: Actions = {
 
     return { success: true };
   },
+
+  updateTax: async ({ request, locals }) => {
+    if (!locals.org) {
+      return fail(400, { error: "No active organization." });
+    }
+
+    const formData = await request.formData();
+    const taxId = String(formData.get("taxId") || "").trim();
+    const name = String(formData.get("name") || "").trim();
+    const code = String(formData.get("code") || "").trim() || null;
+    const ratePercent = parseFloat(String(formData.get("ratePercent") || "0"));
+    const isActive = formData.get("isActive") !== "false";
+    const rawComponentsJson = String(formData.get("componentsJson") || "[]");
+
+    if (!taxId) return fail(400, { error: "Tax ID is required." });
+    if (!name || name.length < 2) return fail(400, { error: "Tax name is required." });
+    if (isNaN(ratePercent) || ratePercent < 0 || ratePercent > 100) {
+      return fail(400, { error: "Tax rate must be between 0% and 100%." });
+    }
+
+    let parsedComponents: {
+      name: string;
+      componentType: TaxComponentType;
+      ratePercent: number;
+      accountId?: string | null;
+    }[] = [];
+
+    try {
+      parsedComponents = JSON.parse(rawComponentsJson);
+    } catch {
+      return fail(400, { error: "Invalid tax components payload." });
+    }
+
+    try {
+      const [existing] = await db
+        .select()
+        .from(taxes)
+        .where(and(eq(taxes.id, taxId), eq(taxes.organizationId, locals.org.id)))
+        .limit(1);
+
+      if (!existing) return fail(404, { error: "Tax master not found." });
+
+      await db
+        .update(taxes)
+        .set({
+          name,
+          code,
+          rateBps: Math.round(ratePercent * 100),
+          isActive,
+        })
+        .where(eq(taxes.id, taxId));
+
+      await db.delete(taxComponents).where(eq(taxComponents.taxId, taxId));
+
+      const validComps = parsedComponents.filter((c) => c.name?.trim() && c.componentType);
+      if (validComps.length > 0) {
+        await db.insert(taxComponents).values(
+          validComps.map((c, idx) => ({
+            taxId,
+            name: c.name.trim(),
+            componentType: c.componentType,
+            rateBps: Math.round((Number(c.ratePercent) || 0) * 100),
+            accountId: c.accountId || null,
+            sortOrder: idx + 1,
+          })),
+        );
+      }
+
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to update tax master.";
+      return fail(500, { error: message });
+    }
+  },
 };

@@ -16,6 +16,8 @@
   let showDeptModal = $state(false);
   let showStructureModal = $state(false);
   let showAssignModal = $state(false);
+  let editingDept = $state<any>(null);
+  let editingStructure = $state<any>(null);
 
   // Assign Salary modal state
   let assignEmployeeId = $state("");
@@ -289,12 +291,13 @@
               <Table.Head class="text-right">Monthly Base CTC</Table.Head>
               <Table.Head>Salary Structure</Table.Head>
               <Table.Head class="text-center">Status</Table.Head>
+              <Table.Head class="text-right">Actions</Table.Head>
             </Table.Row>
           </Table.Header>
           <Table.Body>
             {#if filteredEmployees.length === 0}
               <Table.Row>
-                <Table.Cell colspan={7} class="text-center py-8 text-muted-foreground">
+                <Table.Cell colspan={8} class="text-center py-8 text-muted-foreground">
                   No employees found. Click "+ Onboard Employee" to add one.
                 </Table.Cell>
               </Table.Row>
@@ -302,12 +305,14 @@
               {#each filteredEmployees as e}
                 <Table.Row>
                   <Table.Cell class="font-mono font-semibold text-primary">
-                    {e.employeeCode}
+                    <a href="/hr/employees/{e.id}" class="hover:underline">{e.employeeCode}</a>
                   </Table.Cell>
                   <Table.Cell>
-                    <div class="font-medium text-sm">{e.firstName} {e.lastName}</div>
+                    <a href="/hr/employees/{e.id}" class="font-medium text-sm hover:underline">
+                      {e.firstName} {e.lastName}
+                    </a>
                     {#if e.emailAddress}
-                      <span class="text-xs text-muted-foreground">{e.emailAddress}</span>
+                      <div class="text-xs text-muted-foreground">{e.emailAddress}</div>
                     {/if}
                   </Table.Cell>
                   <Table.Cell>
@@ -331,6 +336,11 @@
                     {:else}
                       <Badge variant="secondary" class="font-mono text-xs">{e.status}</Badge>
                     {/if}
+                  </Table.Cell>
+                  <Table.Cell class="text-right">
+                    <a href="/hr/employees/{e.id}">
+                      <Button variant="ghost" size="sm" class="text-xs h-7 px-2">Edit</Button>
+                    </a>
                   </Table.Cell>
                 </Table.Row>
               {/each}
@@ -514,7 +524,7 @@
             <Table.Body>
               {#if data.structures.length === 0}
                 <Table.Row>
-                  <Table.Cell colspan={4} class="text-center py-8 text-muted-foreground">
+                  <Table.Cell colspan={5} class="text-center py-8 text-muted-foreground">
                     No salary structures created yet.
                   </Table.Cell>
                 </Table.Row>
@@ -525,6 +535,11 @@
                     <Table.Cell class="font-mono text-xs">{s.code || "—"}</Table.Cell>
                     <Table.Cell class="text-xs">{s.payFrequency}</Table.Cell>
                     <Table.Cell class="text-xs text-muted-foreground">{s.description || "Standard components"}</Table.Cell>
+                    <Table.Cell class="text-right">
+                      <Button type="button" variant="ghost" size="sm" class="text-xs h-7 px-2" onclick={() => (editingStructure = { ...s })}>
+                        Edit
+                      </Button>
+                    </Table.Cell>
                   </Table.Row>
                 {/each}
               {/if}
@@ -532,6 +547,47 @@
           </Table.Root>
         </Card.Content>
       </Card.Root>
+
+      {#if editingStructure}
+        <Card.Root class="border-primary/20 shadow-md">
+          <Card.Header>
+            <Card.Title class="text-lg">Edit Salary Structure: {editingStructure.name}</Card.Title>
+          </Card.Header>
+          <Card.Content>
+            <form
+              method="POST"
+              action="?/updateStructure"
+              use:enhance={() => {
+                isSubmitting = true;
+                return async ({ update }) => {
+                  isSubmitting = false;
+                  editingStructure = null;
+                  await update();
+                };
+              }}
+              class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end"
+            >
+              <input type="hidden" name="id" value={editingStructure.id} />
+              <div class="space-y-1.5">
+                <Label for="es-name">Structure Name *</Label>
+                <Input id="es-name" name="name" bind:value={editingStructure.name} required />
+              </div>
+              <div class="space-y-1.5">
+                <Label for="es-code">Code</Label>
+                <Input id="es-code" name="code" bind:value={editingStructure.code} />
+              </div>
+              <div class="space-y-1.5">
+                <Label for="es-desc">Description</Label>
+                <Input id="es-desc" name="description" bind:value={editingStructure.description} />
+              </div>
+              <div class="sm:col-span-3 flex justify-end gap-2">
+                <Button type="button" variant="outline" onclick={() => (editingStructure = null)}>Cancel</Button>
+                <Button type="submit" disabled={isSubmitting}>Save Changes</Button>
+              </div>
+            </form>
+          </Card.Content>
+        </Card.Root>
+      {/if}
     </div>
   {/if}
 
@@ -623,12 +679,13 @@
                 <Table.Head>Department Name</Table.Head>
                 <Table.Head>Code</Table.Head>
                 <Table.Head>Description</Table.Head>
+                <Table.Head class="text-right">Actions</Table.Head>
               </Table.Row>
             </Table.Header>
             <Table.Body>
               {#if data.departments.length === 0}
                 <Table.Row>
-                  <Table.Cell colspan={3} class="text-center py-8 text-muted-foreground">
+                  <Table.Cell colspan={4} class="text-center py-8 text-muted-foreground">
                     No departments created yet.
                   </Table.Cell>
                 </Table.Row>
@@ -638,6 +695,11 @@
                     <Table.Cell class="font-medium text-sm">{d.name}</Table.Cell>
                     <Table.Cell class="font-mono text-xs">{d.code || "—"}</Table.Cell>
                     <Table.Cell class="text-xs text-muted-foreground">{d.description || "—"}</Table.Cell>
+                    <Table.Cell class="text-right">
+                      <Button type="button" variant="ghost" size="sm" class="text-xs h-7 px-2" onclick={() => (editingDept = { ...d })}>
+                        Edit
+                      </Button>
+                    </Table.Cell>
                   </Table.Row>
                 {/each}
               {/if}
@@ -645,6 +707,47 @@
           </Table.Root>
         </Card.Content>
       </Card.Root>
+
+      {#if editingDept}
+        <Card.Root class="border-primary/20 shadow-md">
+          <Card.Header>
+            <Card.Title class="text-lg">Edit Department: {editingDept.name}</Card.Title>
+          </Card.Header>
+          <Card.Content>
+            <form
+              method="POST"
+              action="?/updateDepartment"
+              use:enhance={() => {
+                isSubmitting = true;
+                return async ({ update }) => {
+                  isSubmitting = false;
+                  editingDept = null;
+                  await update();
+                };
+              }}
+              class="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end"
+            >
+              <input type="hidden" name="id" value={editingDept.id} />
+              <div class="space-y-1.5">
+                <Label for="ed-name">Department Name *</Label>
+                <Input id="ed-name" name="name" bind:value={editingDept.name} required />
+              </div>
+              <div class="space-y-1.5">
+                <Label for="ed-code">Code</Label>
+                <Input id="ed-code" name="code" bind:value={editingDept.code} />
+              </div>
+              <div class="space-y-1.5">
+                <Label for="ed-desc">Description</Label>
+                <Input id="ed-desc" name="description" bind:value={editingDept.description} />
+              </div>
+              <div class="sm:col-span-3 flex justify-end gap-2">
+                <Button type="button" variant="outline" onclick={() => (editingDept = null)}>Cancel</Button>
+                <Button type="submit" disabled={isSubmitting}>Save Changes</Button>
+              </div>
+            </form>
+          </Card.Content>
+        </Card.Root>
+      {/if}
     </div>
   {/if}
 </div>

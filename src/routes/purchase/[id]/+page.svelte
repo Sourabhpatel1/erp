@@ -4,7 +4,8 @@
   import { Button } from "$lib/components/ui/button";
   import * as Table from "$lib/components/ui/table";
   import { Badge } from "$lib/components/ui/badge";
-  import { Printer } from "@lucide/svelte";
+  import { Input } from "$lib/components/ui/input";
+  import { Printer, Pencil, Ban } from "@lucide/svelte";
   import {
     computeLineTaxComponents,
     aggregateTaxComponents,
@@ -14,6 +15,8 @@
   let { data, form } = $props();
 
   let isSubmitting = $state(false);
+  let showVoidForm = $state(false);
+  let voidReason = $state("");
 
   function formatCurrency(paise: number): string {
     return new Intl.NumberFormat("en-IN", {
@@ -100,18 +103,29 @@
         <Badge variant="outline" class="bg-green-500/10 text-green-700 dark:text-green-400">
           POSTED
         </Badge>
+      {:else if data.doc.status === "VOID" || data.doc.status === "CANCELLED"}
+        <Badge variant="destructive">{data.doc.status}</Badge>
       {:else}
         <Badge variant="secondary">{data.doc.status}</Badge>
       {/if}
     </div>
 
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-2">
       <a href="/purchase/{data.doc.id}/print">
         <Button variant="outline" class="flex items-center gap-1.5 cursor-pointer">
           <Printer class="h-4 w-4" />
           <span>Print / PDF</span>
         </Button>
       </a>
+
+      {#if data.doc.status === "DRAFT"}
+        <a href="/purchase/{data.doc.id}/edit">
+          <Button variant="outline" class="flex items-center gap-1.5 cursor-pointer">
+            <Pencil class="h-4 w-4" />
+            <span>Edit Draft</span>
+          </Button>
+        </a>
+      {/if}
 
       {#if data.doc.type === "INVOICE" && data.doc.status === "DRAFT"}
         <form
@@ -131,6 +145,17 @@
         </form>
       {/if}
 
+      {#if data.doc.status !== "VOID" && data.doc.status !== "CANCELLED"}
+        <Button
+          variant="destructive"
+          onclick={() => (showVoidForm = !showVoidForm)}
+          class="flex items-center gap-1.5 cursor-pointer"
+        >
+          <Ban class="h-4 w-4" />
+          <span>{data.doc.status === "DRAFT" ? "Cancel Draft" : "Void Document"}</span>
+        </Button>
+      {/if}
+
       {#if data.doc.journalId}
         <a href="/accounting/journals/{data.doc.journalId}">
           <Button variant="outline" class="text-primary font-mono text-xs">
@@ -141,6 +166,50 @@
     </div>
   </div>
 
+  {#if showVoidForm && data.doc.status !== "VOID" && data.doc.status !== "CANCELLED"}
+    <form
+      method="POST"
+      action="?/cancelOrVoid"
+      use:enhance={() => {
+        isSubmitting = true;
+        return async ({ update }) => {
+          isSubmitting = false;
+          showVoidForm = false;
+          await update();
+        };
+      }}
+      class="rounded-md border border-destructive/30 bg-destructive/5 p-4 flex flex-col sm:flex-row items-stretch sm:items-end gap-3 print:hidden"
+    >
+      <div class="flex-1 space-y-1">
+        <label for="voidReason" class="text-xs font-semibold text-destructive">
+          {data.doc.status === "DRAFT"
+            ? "Reason for cancelling this draft document"
+            : "Reason for voiding (reverses GL journal & inward inventory stock)"}
+        </label>
+        <Input
+          id="voidReason"
+          name="reason"
+          bind:value={voidReason}
+          placeholder="e.g. Duplicate entry / Cancelled with vendor"
+        />
+      </div>
+      <div class="flex gap-2">
+        <Button type="button" variant="outline" onclick={() => (showVoidForm = false)}>
+          Keep Document
+        </Button>
+        <Button type="submit" variant="destructive" disabled={isSubmitting}>
+          {isSubmitting ? "Processing..." : data.doc.status === "DRAFT" ? "Confirm Cancel" : "Confirm Void"}
+        </Button>
+      </div>
+    </form>
+  {/if}
+
+  {#if data.doc.status === "VOID" || data.doc.status === "CANCELLED"}
+    <div class="rounded-md bg-destructive/15 p-3 text-sm text-destructive font-medium border border-destructive/20 print:hidden">
+      This document has been marked <strong>{data.doc.status}</strong>{data.doc.voidReason ? `: ${data.doc.voidReason}` : "."}
+    </div>
+  {/if}
+
   <!-- Messages -->
   {#if form?.error}
     <div class="rounded-md bg-destructive/15 p-3 text-sm text-destructive font-medium border border-destructive/20 print:hidden">
@@ -150,7 +219,7 @@
 
   {#if form?.success}
     <div class="rounded-md bg-green-500/15 p-3 text-sm text-green-700 dark:text-green-400 font-medium border border-green-500/20 print:hidden">
-      Purchase invoice posted to General Ledger and stock inward recorded.
+      {form.message || "Purchase invoice posted to General Ledger and stock inward recorded."}
     </div>
   {/if}
 

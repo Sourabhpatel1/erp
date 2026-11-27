@@ -10,7 +10,7 @@ import { customers } from "../db/schemas/parties";
 import { products, services } from "../db/schemas/inventories";
 import { taxes, taxComponents } from "../db/schemas/taxes";
 import { accounts } from "../db/schemas/accounting";
-import { createJournalVoucher } from "../accounting/journal-service";
+import { createJournalVoucher, voidJournalVoucher } from "../accounting/journal-service";
 import { recordOutwardStock, recordInwardStock } from "../inventory/stock-service";
 import type { PurchaseAndSaleDocType } from "$lib/enums/documents";
 
@@ -194,7 +194,9 @@ export async function postSalesInvoice(
     throw new Error("Only sales documents of type INVOICE can be posted.");
   }
   if (doc.status === "POSTED") return doc;
-  if (doc.status === "VOID") throw new Error("Cannot post a voided invoice.");
+  if (doc.status === "VOID" || doc.status === "CANCELLED") {
+    throw new Error("Cannot post a cancelled or voided invoice.");
+  }
 
   // Fetch customer details
   const [customer] = await db
@@ -361,4 +363,178 @@ export async function postSalesInvoice(
     .returning();
 
   return postedDoc;
+}
+
+/**
+ * Update an existing DRAFT sales document and replace its line items.
+ */
+export async function updateSalesDocument(
+  salesDocId: string,
+  organizationId: string,
+  input: Omit<CreateSalesDocInput, "organizationId" | "number">,
+): Promise<{ doc: SalesDoc; lines: SalesDocLineItem[] }> {
+  const [existing] = await db
+    .select()
+    .from(salesDocs)
+    .where(
+      and(
+        eq(salesDocs.id, salesDocId),
+        eq(salesDocs.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+
+  if (!existing) throw new Error("Sales document not found.");
+  if (existing.status !== "DRAFT") {
+    throw new Error("Only DRAFT sales documents can be edited.");
+  }
+  if (input.lines.length === 0) {
+    throw new Error("A sales document must have at least one line item.");
+  }
+
+  for (let i = 0; i < input.lines.length; i++) {
+    const line = input.lines[i];
+    const hasProduct = Boolean(line.productId);
+    const hasService = Boolean(line.serviceId);
+    if ((hasProduct && hasService) || (!hasProduct && !hasService)) {
+      throw new Error(
+        `Line ${i + 1} must have either a product or a service specified, but not both.`,
+      );
+    }
+  }
+
+  const [updatedDoc] = await db
+    .update(salesDocs)
+    .set({
+      customerId: input.customerId,
+      customerBillingAddressId: input.customerBillingAddressId,
+      customerShippingAddressId: input.customerShippingAddressId,
+      billingAddressId: input.billingAddressId,
+      shippingAddressId: input.shippingAddressId,
+      warehouseId: input.warehouseId ?? null,
+      termsId: input.termsId ?? null,
+      parentDocId: input.parentDocId ?? null,
+      type: input.type,
+      date: input.date,
+      deliveryDate: input.deliveryDate ?? null,
+      dueDate: input.dueDate ?? null,
+      isReverseCharge: input.isReverseCharge ?? false,
+      referenceDoc: input.referenceDoc ?? null,
+      referenceNum: input.referenceNum ?? null,
+      remarks: input.remarks ?? null,
+    })
+    .where(eq(salesDocs.id, salesDocId))
+    .returning();
+
+  await db
+    .delete(salesDocLineItems)
+    .where(eq(salesDocLineItems.salesDocId, salesDocId));
+
+  const linesToInsert = input.lines.map((l, index) => ({
+    salesDocId,
+    lineNumber: index + 1,
+    productId: l.productId ?? null,
+    serviceId: l.serviceId ?? null,
+    warehouseId: input.warehouseId ?? null,
+    accountId: l.accountId ?? null,
+    taxId: l.taxId ?? null,
+    hsnOrSacCode: l.hsnOrSacCode ?? null,
+    taxRate: l.taxRate ?? 0,
+    price: l.price,
+    quantity: l.quantity,
+    discountPercent: l.discountPercent ?? 0,
+    discountAmount: l.discountAmount ?? 0,
+    description: l.description ?? null,
+  }));
+
+  const insertedLines = await db
+    .insert(salesDocLineItems)
+    .values(linesToInsert)
+    .returning();
+
+  return { doc: updatedDoc, lines: insertedLines };
+}
+
+/**
+ * Cancel a DRAFT sales document (CANCELLED) or Void a POSTED sales document (VOID),
+ * reversing its GL journal and inventory movements when posted.
+ */
+export async function cancelOrVoidSalesDocument(
+  salesDocId: string,
+  organizationId: string,
+  reason?: string,
+): Promise<SalesDoc> {
+  const [doc] = await db
+    .select()
+    .from(salesDocs)
+    .where(
+      and(
+        eq(salesDocs.id, salesDocId),
+        eq(salesDocs.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+
+  if (!doc) throw new Error("Sales document not found.");
+  if (doc.status === "VOID" || doc.status === "CANCELLED") {
+    throw new Error("Sales document is already cancelled or voided.");
+  }
+
+  const trimmedReason = reason?.trim() || null;
+
+  if (doc.status === "DRAFT") {
+    const [cancelledDoc] = await db
+      .update(salesDocs)
+      .set({
+        status: "CANCELLED",
+        voidedAt: new Date(),
+        voidReason: trimmedReason || "Cancelled by user",
+      })
+      .where(eq(salesDocs.id, doc.id))
+      .returning();
+    return cancelledDoc;
+  }
+
+  // Posted document: reverse GL journal if present
+  if (doc.journalId) {
+    await voidJournalVoucher(
+      doc.journalId,
+      organizationId,
+      trimmedReason || `Voided sales ${doc.type.toLowerCase()} #${doc.number}`,
+    );
+  }
+
+  // Reverse outward stock if posted INVOICE with warehouse
+  if (doc.warehouseId && doc.type === "INVOICE") {
+    const lines = await db
+      .select()
+      .from(salesDocLineItems)
+      .where(eq(salesDocLineItems.salesDocId, doc.id));
+
+    for (const line of lines) {
+      if (line.productId) {
+        await recordInwardStock({
+          organizationId,
+          productId: line.productId,
+          warehouseId: doc.warehouseId,
+          quantity: line.quantity,
+          unitPrice: line.price,
+          movementType: "STOCK_ADJUSTMENT",
+          notes: `Stock reversal for voided Tax Invoice #${doc.number}`,
+        });
+      }
+    }
+  }
+
+  const [voidedDoc] = await db
+    .update(salesDocs)
+    .set({
+      status: "VOID",
+      voidedAt: new Date(),
+      voidReason: trimmedReason || "Voided by user",
+    })
+    .where(eq(salesDocs.id, doc.id))
+    .returning();
+
+  return voidedDoc;
 }

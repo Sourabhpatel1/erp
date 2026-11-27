@@ -4,10 +4,24 @@
   import { Button } from "$lib/components/ui/button";
   import * as Table from "$lib/components/ui/table";
   import { Badge } from "$lib/components/ui/badge";
+  import { Input } from "$lib/components/ui/input";
+  import { Label } from "$lib/components/ui/label";
 
   let { data, form } = $props();
 
+  function toInputDate(d: Date | string | null): string {
+    if (!d) return "";
+    return new Date(d).toISOString().split("T")[0];
+  }
+
   let isSubmitting = $state(false);
+  let showEditForm = $state(false);
+  let showVoidForm = $state(false);
+  let editStart = $state(toInputDate(data.run.periodStartDate));
+  let editEnd = $state(toInputDate(data.run.periodEndDate));
+  let editPosting = $state(toInputDate(data.run.postingDate));
+  let editNotes = $state(data.run.notes ?? "");
+  let voidReason = $state("");
 
   function formatCurrency(paise: number): string {
     return new Intl.NumberFormat("en-IN", {
@@ -40,17 +54,22 @@
         <Badge variant="outline" class="bg-green-500/10 text-green-700 dark:text-green-400">
           POSTED
         </Badge>
+      {:else if data.run.status === "VOID"}
+        <Badge variant="destructive">VOID</Badge>
       {:else}
-        <Badge variant="secondary">DRAFT</Badge>
+        <Badge variant="secondary">{data.run.status}</Badge>
       {/if}
     </div>
 
-    <div class="flex items-center gap-3">
+    <div class="flex flex-wrap items-center gap-2">
       <Button variant="outline" onclick={() => window.print()}>
         Print / PDF
       </Button>
 
       {#if data.run.status === "DRAFT"}
+        <Button variant="outline" onclick={() => (showEditForm = !showEditForm)}>
+          Edit Draft
+        </Button>
         <form
           method="POST"
           action="?/postPayroll"
@@ -68,6 +87,12 @@
         </form>
       {/if}
 
+      {#if data.run.status !== "VOID"}
+        <Button variant="destructive" onclick={() => (showVoidForm = !showVoidForm)}>
+          {data.run.status === "DRAFT" ? "Cancel Draft" : "Void Run"}
+        </Button>
+      {/if}
+
       {#if data.run.journalId}
         <a href="/accounting/journals/{data.run.journalId}">
           <Button variant="outline" class="text-primary font-mono text-xs">
@@ -78,6 +103,78 @@
     </div>
   </div>
 
+  {#if showEditForm && data.run.status === "DRAFT"}
+    <form
+      method="POST"
+      action="?/updateDraft"
+      use:enhance={() => {
+        isSubmitting = true;
+        return async ({ update }) => {
+          isSubmitting = false;
+          showEditForm = false;
+          await update();
+        };
+      }}
+      class="rounded-md border p-4 bg-muted/20 grid grid-cols-1 md:grid-cols-4 gap-3 items-end print:hidden"
+    >
+      <div class="space-y-1">
+        <Label for="editStart" class="text-xs">Period Start</Label>
+        <Input id="editStart" name="periodStartDate" type="date" bind:value={editStart} required />
+      </div>
+      <div class="space-y-1">
+        <Label for="editEnd" class="text-xs">Period End</Label>
+        <Input id="editEnd" name="periodEndDate" type="date" bind:value={editEnd} required />
+      </div>
+      <div class="space-y-1">
+        <Label for="editPosting" class="text-xs">Posting Date</Label>
+        <Input id="editPosting" name="postingDate" type="date" bind:value={editPosting} required />
+      </div>
+      <div class="space-y-1">
+        <Label for="editNotes" class="text-xs">Notes</Label>
+        <Input id="editNotes" name="notes" bind:value={editNotes} placeholder="Optional remarks" />
+      </div>
+      <div class="md:col-span-4 flex justify-end gap-2">
+        <Button type="button" variant="outline" size="sm" onclick={() => (showEditForm = false)}>
+          Cancel
+        </Button>
+        <Button type="submit" size="sm" disabled={isSubmitting}>
+          Save Draft Changes
+        </Button>
+      </div>
+    </form>
+  {/if}
+
+  {#if showVoidForm && data.run.status !== "VOID"}
+    <form
+      method="POST"
+      action="?/voidRun"
+      use:enhance={() => {
+        isSubmitting = true;
+        return async ({ update }) => {
+          isSubmitting = false;
+          showVoidForm = false;
+          await update();
+        };
+      }}
+      class="rounded-md border border-destructive/30 bg-destructive/5 p-4 flex flex-col sm:flex-row items-stretch sm:items-end gap-3 print:hidden"
+    >
+      <div class="flex-1 space-y-1">
+        <label for="voidReason" class="text-xs font-semibold text-destructive">
+          {data.run.status === "DRAFT"
+            ? "Reason for cancelling this draft payroll run"
+            : "Reason for voiding (reverses posted GL journal)"}
+        </label>
+        <Input id="voidReason" name="reason" bind:value={voidReason} placeholder="e.g. Incorrect attendance / Re-run needed" />
+      </div>
+      <div class="flex gap-2">
+        <Button type="button" variant="outline" onclick={() => (showVoidForm = false)}>Keep</Button>
+        <Button type="submit" variant="destructive" disabled={isSubmitting}>
+          {isSubmitting ? "Processing..." : "Confirm Void"}
+        </Button>
+      </div>
+    </form>
+  {/if}
+
   <!-- Messages -->
   {#if form?.error}
     <div class="rounded-md bg-destructive/15 p-3 text-sm text-destructive font-medium border border-destructive/20 print:hidden">
@@ -87,7 +184,7 @@
 
   {#if form?.success}
     <div class="rounded-md bg-green-500/15 p-3 text-sm text-green-700 dark:text-green-400 font-medium border border-green-500/20 print:hidden">
-      Payroll run posted to General Ledger and payslips approved.
+      {form.message || "Payroll run posted to General Ledger and payslips approved."}
     </div>
   {/if}
 

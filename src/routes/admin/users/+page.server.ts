@@ -106,4 +106,43 @@ export const actions: Actions = {
 
     return { success: true };
   },
+
+  updateUser: async ({ request, locals }) => {
+    if (!locals.user || !locals.isSystemAdmin) {
+      return fail(403, { error: "Only System Administrators can edit users." });
+    }
+
+    const formData = await request.formData();
+    const userId = String(formData.get("userId") || "").trim();
+    const fullName = String(formData.get("fullName") || "").trim();
+    const email = String(formData.get("email") || "").trim().toLowerCase();
+    const phoneNumber = String(formData.get("phoneNumber") || "").trim() || null;
+    const isSystemAdmin = formData.get("isSystemAdmin") === "on";
+    const newPassword = String(formData.get("password") || "");
+
+    if (!userId) return fail(400, { error: "User ID is required." });
+    if (!fullName || fullName.length < 2) return fail(400, { error: "Full name is required." });
+    if (!email || !email.includes("@")) return fail(400, { error: "Valid email is required." });
+    if (newPassword && newPassword.length < 8) {
+      return fail(400, { error: "New password must be at least 8 characters long." });
+    }
+
+    const updateValues: Record<string, unknown> = {
+      fullName,
+      email,
+      phoneNumber,
+      isSystemAdmin: userId === locals.user.id ? true : isSystemAdmin,
+    };
+    if (newPassword) {
+      updateValues.passwordHash = await hashPassword(newPassword);
+    }
+
+    try {
+      await db.update(users).set(updateValues).where(eq(users.id, userId));
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to update user.";
+      return fail(400, { error: message });
+    }
+  },
 };

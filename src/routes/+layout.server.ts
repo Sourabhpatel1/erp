@@ -3,6 +3,7 @@ import type { LayoutServerLoad } from "./$types";
 import { db } from "$lib/server/db";
 import { organizations } from "$lib/server/db/schemas/organizations";
 import { organizationMembers } from "$lib/server/db/schemas/authentication";
+import { getAllowedReadModules } from "$lib/server/auth/permissions";
 
 export const load: LayoutServerLoad = async ({ locals }) => {
   let userOrgs: { id: string; name: string; type: string }[] = [];
@@ -47,6 +48,7 @@ export const load: LayoutServerLoad = async ({ locals }) => {
     activeOrg: locals.org,
     isSystemAdmin: locals.isSystemAdmin,
     isOrgAdmin: locals.isOrgAdmin,
+    allowedModules: getAllowedReadModules(locals.permissions),
     userOrgs,
   };
 };

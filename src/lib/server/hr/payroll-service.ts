@@ -16,7 +16,7 @@ import {
   type Payslip,
 } from "../db/schemas/human-resources";
 import { accounts } from "../db/schemas/accounting";
-import { createJournalVoucher } from "../accounting/journal-service";
+import { createJournalVoucher, voidJournalVoucher } from "../accounting/journal-service";
 import type {
   EmploymentType,
   EmploymentStatus,
@@ -452,6 +452,7 @@ export async function postPayrollRun(
 
   if (!run) throw new Error("Payroll run not found.");
   if (run.status === "POSTED") return run;
+  if (run.status === "VOID") throw new Error("Cannot post a voided payroll run.");
 
   // Resolve Salary Expense Account
   const [salariesExpenseAccount] = await db
@@ -572,4 +573,96 @@ export async function postPayrollRun(
     .where(eq(payslips.payrollRunId, run.id));
 
   return postedRun;
+}
+
+/**
+ * Update metadata/dates/notes of a DRAFT payroll run.
+ */
+export async function updateDraftPayrollRun(
+  payrollRunId: string,
+  organizationId: string,
+  input: {
+    periodStartDate: Date;
+    periodEndDate: Date;
+    postingDate: Date;
+    notes?: string | null;
+  },
+): Promise<PayrollRun> {
+  const [run] = await db
+    .select()
+    .from(payrollRuns)
+    .where(
+      and(
+        eq(payrollRuns.id, payrollRunId),
+        eq(payrollRuns.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+
+  if (!run) throw new Error("Payroll run not found.");
+  if (run.status !== "DRAFT") {
+    throw new Error("Only DRAFT payroll runs can be edited.");
+  }
+
+  const [updated] = await db
+    .update(payrollRuns)
+    .set({
+      periodStartDate: input.periodStartDate,
+      periodEndDate: input.periodEndDate,
+      postingDate: input.postingDate,
+      notes: input.notes ?? null,
+    })
+    .where(eq(payrollRuns.id, payrollRunId))
+    .returning();
+
+  return updated;
+}
+
+/**
+ * Cancel a DRAFT payroll run or Void a POSTED payroll run (reversing GL journal if posted).
+ */
+export async function voidPayrollRun(
+  payrollRunId: string,
+  organizationId: string,
+  reason?: string,
+): Promise<PayrollRun> {
+  const [run] = await db
+    .select()
+    .from(payrollRuns)
+    .where(
+      and(
+        eq(payrollRuns.id, payrollRunId),
+        eq(payrollRuns.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+
+  if (!run) throw new Error("Payroll run not found.");
+  if (run.status === "VOID") throw new Error("Payroll run is already voided.");
+
+  if (run.status === "POSTED" && run.journalId) {
+    await voidJournalVoucher(
+      run.journalId,
+      organizationId,
+      reason?.trim() || `Voided payroll run #${run.runNumber}`,
+    );
+  }
+
+  const [voidedRun] = await db
+    .update(payrollRuns)
+    .set({
+      status: "VOID",
+      notes: reason?.trim()
+        ? `${run.notes ? `${run.notes} | ` : ""}Voided: ${reason.trim()}`
+        : run.notes,
+    })
+    .where(eq(payrollRuns.id, run.id))
+    .returning();
+
+  await db
+    .update(payslips)
+    .set({ status: "VOID" })
+    .where(eq(payslips.payrollRunId, run.id));
+
+  return voidedRun;
 }

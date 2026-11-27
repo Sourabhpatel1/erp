@@ -147,6 +147,78 @@ export async function createJournalVoucher(
 }
 
 /**
+ * Update an existing DRAFT journal voucher and replace its debit/credit lines.
+ */
+export async function updateJournalVoucher(
+  journalId: string,
+  organizationId: string,
+  input: Omit<CreateJournalInput, "organizationId" | "number" | "referenceDocId">,
+): Promise<{ journal: Journal; lines: JournalEntry[] }> {
+  const [existing] = await db
+    .select()
+    .from(journals)
+    .where(and(eq(journals.id, journalId), eq(journals.organizationId, organizationId)))
+    .limit(1);
+
+  if (!existing) throw new Error("Journal voucher not found.");
+  if (existing.status !== "DRAFT") {
+    throw new Error("Only DRAFT journal vouchers can be edited.");
+  }
+  if (input.lines.length < 2) {
+    throw new Error("A journal voucher must have at least two entry lines.");
+  }
+
+  let totalDebit = 0;
+  let totalCredit = 0;
+  for (const line of input.lines) {
+    if (line.amount <= 0) {
+      throw new Error("Line amount must be strictly greater than zero.");
+    }
+    if (line.entryType === "DEBIT") totalDebit += line.amount;
+    else totalCredit += line.amount;
+  }
+
+  if (input.postImmediately && totalDebit !== totalCredit) {
+    throw new Error(
+      `Cannot post an unbalanced voucher. Total Debits (${totalDebit}) must equal Total Credits (${totalCredit}).`,
+    );
+  }
+
+  const status = input.postImmediately ? "POSTED" : "DRAFT";
+  const postedAt = input.postImmediately ? new Date() : null;
+
+  const [updatedJournal] = await db
+    .update(journals)
+    .set({
+      type: input.type,
+      date: input.date,
+      narration: input.narration,
+      referenceDoc: input.referenceDoc ?? null,
+      status,
+      postedAt,
+    })
+    .where(eq(journals.id, journalId))
+    .returning();
+
+  await db.delete(journalEntries).where(eq(journalEntries.journalId, journalId));
+
+  const insertedLines = await db
+    .insert(journalEntries)
+    .values(
+      input.lines.map((l) => ({
+        journalId,
+        accountId: l.accountId,
+        entryType: l.entryType,
+        amount: l.amount,
+        remarks: l.remarks ?? null,
+      })),
+    )
+    .returning();
+
+  return { journal: updatedJournal, lines: insertedLines };
+}
+
+/**
  * Post an existing DRAFT journal voucher.
  */
 export async function postJournalVoucher(

@@ -8,6 +8,7 @@ import {
   customerContacts,
 } from "$lib/server/db/schemas/parties";
 import { accounts } from "$lib/server/db/schemas/accounting";
+import { getCustomerLedger } from "$lib/server/accounting/party-ledger";
 import { organizationTypes, type OrganizationType } from "$lib/enums/organizations";
 import { salutations, type Salutation } from "$lib/enums/shared";
 import { indiaStates, type StateName, type DistrictName } from "$lib/validation-schemas/states";
@@ -26,7 +27,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
     throw error(404, "Customer not found.");
   }
 
-  const [addresses, contacts, orgAccounts] = await Promise.all([
+  const [addresses, contacts, orgAccounts, ledger] = await Promise.all([
     db
       .select()
       .from(customerAddresses)
@@ -50,6 +51,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
       .from(accounts)
       .where(and(eq(accounts.organizationId, locals.org.id), eq(accounts.isGroup, false)))
       .orderBy(asc(accounts.name)),
+
+    getCustomerLedger(locals.org.id, customer.id),
   ]);
 
   return {
@@ -57,6 +60,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
     addresses,
     contacts,
     accounts: orgAccounts,
+    ledger,
     organizationTypes,
     salutations,
     indiaStates,

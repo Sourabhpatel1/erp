@@ -1,4 +1,4 @@
-import { redirect } from "@sveltejs/kit";
+import { error, redirect } from "@sveltejs/kit";
 import type { Handle } from "@sveltejs/kit/hooks";
 import { count } from "drizzle-orm";
 import { db } from "$lib/server/db";
@@ -7,6 +7,12 @@ import {
   SESSION_COOKIE_NAME,
   validateSessionToken,
 } from "$lib/server/auth/session";
+import {
+  evaluateUserPermissions,
+  getRequiredActionForRequest,
+  getRouteModules,
+  hasPermission,
+} from "$lib/server/auth/permissions";
 
 let hasUsersCached: boolean | null = null;
 
@@ -26,6 +32,13 @@ export const handle: Handle = async ({ event, resolve }) => {
         Boolean(sessionResult.orgMember?.isOrgAdmin) ||
         sessionResult.orgMember?.baseRole === "OWNER" ||
         sessionResult.orgMember?.baseRole === "ADMIN";
+      event.locals.permissions = await evaluateUserPermissions({
+        userId: sessionResult.user.id,
+        organizationId: sessionResult.activeOrg?.id ?? null,
+        member: sessionResult.orgMember,
+        isSystemAdmin: event.locals.isSystemAdmin,
+        isOrgAdmin: event.locals.isOrgAdmin,
+      });
     } else {
       event.locals.user = null;
       event.locals.session = null;
@@ -33,6 +46,7 @@ export const handle: Handle = async ({ event, resolve }) => {
       event.locals.member = null;
       event.locals.isSystemAdmin = false;
       event.locals.isOrgAdmin = false;
+      event.locals.permissions = null;
     }
   } else {
     event.locals.user = null;
@@ -41,6 +55,7 @@ export const handle: Handle = async ({ event, resolve }) => {
     event.locals.member = null;
     event.locals.isSystemAdmin = false;
     event.locals.isOrgAdmin = false;
+    event.locals.permissions = null;
   }
 
   const pathname = event.url.pathname;
@@ -73,9 +88,35 @@ export const handle: Handle = async ({ event, resolve }) => {
     throw redirect(303, "/");
   }
 
-  // System admin routes protection
-  if (pathname.startsWith("/admin") && !event.locals.isSystemAdmin) {
-    throw redirect(303, "/");
+  // Admin routes protection:
+  // - /admin/access: System Admins or Organization Admins
+  // - /admin/users (and other /admin/*): System Admins only
+  if (pathname.startsWith("/admin/access")) {
+    if (!event.locals.isSystemAdmin && !event.locals.isOrgAdmin) {
+      throw error(403, "Access denied: Administrator privileges are required to manage permissions.");
+    }
+  } else if (pathname.startsWith("/admin") && !event.locals.isSystemAdmin) {
+    throw error(403, "Access denied: System Administrator privileges are required.");
+  }
+
+  // Resource & action-level permission enforcement
+  const requiredModules = getRouteModules(pathname, event.url.search);
+  const allowFirstOrgSetup = pathname.startsWith("/org/new") && !event.locals.org;
+  if (requiredModules && !allowFirstOrgSetup && event.locals.user) {
+    const requiredAction = getRequiredActionForRequest(
+      event.request.method,
+      pathname,
+      event.url.search,
+    );
+    const allowed = requiredModules.some((mod) =>
+      hasPermission(event.locals.permissions, mod, requiredAction),
+    );
+    if (!allowed) {
+      throw error(
+        403,
+        `Access denied: missing ${requiredAction} permission for ${requiredModules.join(" / ")}.`,
+      );
+    }
   }
 
   return resolve(event);

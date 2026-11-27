@@ -257,4 +257,134 @@ export const actions: Actions = {
     await db.delete(services).where(and(eq(services.id, id), eq(services.organizationId, locals.org.id)));
     return { success: true };
   },
+
+  updateProduct: async ({ request, locals }) => {
+    if (!locals.org) return fail(400, { error: "No active org." });
+    const formData = await request.formData();
+    const id = String(formData.get("id") || "").trim();
+    const name = String(formData.get("name") || "").trim();
+    const sku = String(formData.get("sku") || "").trim() || null;
+    const hsnCode = String(formData.get("hsnCode") || "").trim() || null;
+    const type = String(formData.get("type") || "TRADE_GOODS") as StockItemType;
+    const valuationMethod = String(formData.get("valuationMethod") || "FIFO") as ValuationMethod;
+    const unitId = String(formData.get("unitId") || "").trim();
+    const reorderLevel = parseInt(String(formData.get("reorderLevel") || "0"), 10);
+    const description = String(formData.get("description") || "").trim() || null;
+    const isActive = formData.get("isActive") !== "false";
+
+    if (!id) return fail(400, { error: "Product ID is required." });
+    if (!name || name.length < 2) return fail(400, { error: "Product name is required." });
+    if (!unitId) return fail(400, { error: "Measurement unit is required." });
+
+    try {
+      await db
+        .update(products)
+        .set({
+          name,
+          sku,
+          hsnCode,
+          type,
+          valuationMethod,
+          unitId,
+          reorderLevel: isNaN(reorderLevel) || reorderLevel < 0 ? 0 : reorderLevel,
+          description,
+          isActive,
+        })
+        .where(and(eq(products.id, id), eq(products.organizationId, locals.org.id)));
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to update product.";
+      return fail(500, { error: message });
+    }
+  },
+
+  updateService: async ({ request, locals }) => {
+    if (!locals.org) return fail(400, { error: "No active org." });
+    const formData = await request.formData();
+    const id = String(formData.get("id") || "").trim();
+    const name = String(formData.get("name") || "").trim();
+    const code = String(formData.get("code") || "").trim() || null;
+    const sacCode = String(formData.get("sacCode") || "").trim() || null;
+    const unitId = String(formData.get("unitId") || "").trim();
+    const description = String(formData.get("description") || "").trim() || null;
+    const isActive = formData.get("isActive") !== "false";
+
+    if (!id) return fail(400, { error: "Service ID is required." });
+    if (!name || name.length < 2) return fail(400, { error: "Service name is required." });
+    if (!unitId) return fail(400, { error: "Billing unit is required." });
+
+    try {
+      await db
+        .update(services)
+        .set({
+          name,
+          code,
+          sacCode,
+          unitId,
+          description,
+          isActive,
+        })
+        .where(and(eq(services.id, id), eq(services.organizationId, locals.org.id)));
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to update service.";
+      return fail(500, { error: message });
+    }
+  },
+
+  updateWarehouse: async ({ request, locals }) => {
+    if (!locals.org) return fail(400, { error: "No active org." });
+    const formData = await request.formData();
+    const id = String(formData.get("id") || "").trim();
+    const name = String(formData.get("name") || "").trim();
+    const location = String(formData.get("location") || "").trim() || null;
+    const state = String(formData.get("state") || "") as StateName;
+    const district = String(formData.get("district") || "") as DistrictName;
+    const postalCode = String(formData.get("postalCode") || "").trim();
+    const isActive = formData.get("isActive") !== "false";
+
+    if (!id) return fail(400, { error: "Warehouse ID is required." });
+    if (!name) return fail(400, { error: "Warehouse name is required." });
+    if (!postalCode) return fail(400, { error: "PIN code is required." });
+
+    try {
+      await db
+        .update(warehouses)
+        .set({
+          name,
+          location,
+          state,
+          district,
+          postalCode,
+          isActive,
+        })
+        .where(and(eq(warehouses.id, id), eq(warehouses.organizationId, locals.org.id)));
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to update warehouse.";
+      return fail(500, { error: message });
+    }
+  },
+
+  updateUnit: async ({ request, locals }) => {
+    if (!locals.org) return fail(400, { error: "No active org." });
+    const formData = await request.formData();
+    const id = String(formData.get("id") || "").trim();
+    const name = String(formData.get("name") || "").trim();
+    const abbr = String(formData.get("abbr") || "").trim().toLowerCase();
+
+    if (!id) return fail(400, { error: "Unit ID is required." });
+    if (!name || !abbr) return fail(400, { error: "Unit name and abbreviation are required." });
+
+    try {
+      await db
+        .update(units)
+        .set({ name, abbr })
+        .where(and(eq(units.id, id), eq(units.organizationId, locals.org.id)));
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to update unit.";
+      return fail(500, { error: message });
+    }
+  },
 };

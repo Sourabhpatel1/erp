@@ -10,6 +10,25 @@
   let { data, form } = $props();
   let showCreateModal = $state(false);
   let isSubmitting = $state(false);
+
+  let editingTax = $state<any>(null);
+  let editComps = $state<{ name: string; componentType: string; ratePercent: number; accountId: string }[]>([]);
+
+  function startEditTax(tax: any) {
+    editingTax = {
+      id: tax.id,
+      name: tax.name,
+      code: tax.code ?? "",
+      ratePercent: (tax.rateBps || 0) / 100,
+      isActive: tax.isActive ? "true" : "false",
+    };
+    editComps = (tax.components ?? []).map((c: any) => ({
+      name: c.name,
+      componentType: c.componentType,
+      ratePercent: (c.rateBps || 0) / 100,
+      accountId: c.accountId ?? "",
+    }));
+  }
 </script>
 
 <div class="p-8 space-y-6 max-w-7xl mx-auto">
@@ -158,6 +177,107 @@
     </Card.Root>
   {/if}
 
+  {#if editingTax}
+    <Card.Root class="border-primary/20 shadow-md">
+      <Card.Header>
+        <Card.Title class="text-lg">Edit Tax Rate: {editingTax.name}</Card.Title>
+      </Card.Header>
+      <form
+        method="POST"
+        action="?/updateTax"
+        use:enhance={() => {
+          isSubmitting = true;
+          return async ({ update }) => {
+            isSubmitting = false;
+            editingTax = null;
+            await update();
+          };
+        }}
+      >
+        <input type="hidden" name="taxId" value={editingTax.id} />
+        <input type="hidden" name="componentsJson" value={JSON.stringify(editComps)} />
+        <Card.Content class="space-y-4">
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div class="space-y-2">
+              <Label for="et-name">Tax Name *</Label>
+              <Input id="et-name" name="name" bind:value={editingTax.name} required />
+            </div>
+            <div class="space-y-2">
+              <Label for="et-code">Tax Code</Label>
+              <Input id="et-code" name="code" bind:value={editingTax.code} />
+            </div>
+            <div class="space-y-2">
+              <Label for="et-rate">Effective Rate (%) *</Label>
+              <Input id="et-rate" name="ratePercent" type="number" step="0.01" min="0" max="100" bind:value={editingTax.ratePercent} required />
+            </div>
+            <div class="space-y-2">
+              <Label for="et-active">Status</Label>
+              <select id="et-active" name="isActive" bind:value={editingTax.isActive} class="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm">
+                <option value="true">Active</option>
+                <option value="false">Inactive</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <Label class="text-xs font-semibold uppercase text-muted-foreground">Tax Sub-Components</Label>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onclick={() => editComps.push({ name: "", componentType: "CGST", ratePercent: 0, accountId: "" })}
+              >
+                + Add Component
+              </Button>
+            </div>
+            {#each editComps as comp, idx}
+              <div class="grid grid-cols-1 md:grid-cols-12 gap-2 items-end border rounded p-2 bg-muted/20">
+                <div class="md:col-span-3 space-y-1">
+                  <Label class="text-xs">Name</Label>
+                  <Input bind:value={comp.name} placeholder="e.g. CGST 9%" />
+                </div>
+                <div class="md:col-span-3 space-y-1">
+                  <Label class="text-xs">Type</Label>
+                  <select bind:value={comp.componentType} class="flex h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                    <option value="CGST">CGST</option>
+                    <option value="SGST">SGST</option>
+                    <option value="IGST">IGST</option>
+                    <option value="CESS">CESS</option>
+                    <option value="UTGST">UTGST</option>
+                  </select>
+                </div>
+                <div class="md:col-span-2 space-y-1">
+                  <Label class="text-xs">Rate %</Label>
+                  <Input type="number" step="0.01" min="0" max="100" bind:value={comp.ratePercent} />
+                </div>
+                <div class="md:col-span-3 space-y-1">
+                  <Label class="text-xs">Ledger Account</Label>
+                  <select bind:value={comp.accountId} class="flex h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
+                    <option value="">None</option>
+                    {#each data.accounts as acc}
+                      <option value={acc.id}>{acc.code ? `${acc.code} — ` : ""}{acc.name}</option>
+                    {/each}
+                  </select>
+                </div>
+                <div class="md:col-span-1 flex justify-end">
+                  <Button type="button" variant="ghost" size="sm" class="text-destructive text-xs" onclick={() => editComps.splice(idx, 1)}>
+                    Remove
+                  </Button>
+                </div>
+              </div>
+            {/each}
+          </div>
+
+          <div class="flex justify-end gap-2">
+            <Button type="button" variant="outline" onclick={() => (editingTax = null)}>Cancel</Button>
+            <Button type="submit" disabled={isSubmitting}>Save Changes</Button>
+          </div>
+        </Card.Content>
+      </form>
+    </Card.Root>
+  {/if}
+
   <Card.Root>
     <Table.Root>
       <Table.Header>
@@ -204,7 +324,16 @@
                   {tax.isActive ? "Active" : "Inactive"}
                 </Badge>
               </Table.Cell>
-              <Table.Cell class="text-right">
+              <Table.Cell class="text-right space-x-1 whitespace-nowrap">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  class="text-xs h-7 px-2"
+                  onclick={() => startEditTax(tax)}
+                >
+                  Edit
+                </Button>
                 <form method="POST" action="?/deleteTax" use:enhance class="inline">
                   <input type="hidden" name="taxId" value={tax.id} />
                   <Button

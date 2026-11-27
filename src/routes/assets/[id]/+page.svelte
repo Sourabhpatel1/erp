@@ -10,7 +10,12 @@
   let { data, form } = $props();
 
   let showDisposalModal = $state(false);
+  let showEditModal = $state(false);
   let isSubmitting = $state(false);
+
+  let editName = $state(data.asset.name);
+  let editSerial = $state(data.asset.serialNumber ?? "");
+  let editNotes = $state(data.asset.notes ?? "");
 
   let disposalType = $state("SALE");
   let disposalDate = $state(new Date().toISOString().split("T")[0]);
@@ -77,6 +82,9 @@
     </div>
 
     <div class="flex items-center gap-3">
+      <Button variant="outline" onclick={() => (showEditModal = !showEditModal)}>
+        {showEditModal ? "Close Edit" : "Edit Asset"}
+      </Button>
       {#if data.asset.status !== "DISPOSED"}
         <Button
           variant="outline"
@@ -103,6 +111,45 @@
     <div class="rounded-md bg-green-500/15 p-3 text-sm text-green-700 dark:text-green-400 font-medium border border-green-500/20">
       Operation recorded and posted successfully.
     </div>
+  {/if}
+
+  {#if showEditModal}
+    <Card.Root class="border-primary/20 shadow-md">
+      <Card.Header>
+        <Card.Title class="text-lg">Edit Asset Details</Card.Title>
+      </Card.Header>
+      <form
+        method="POST"
+        action="?/updateAsset"
+        use:enhance={() => {
+          isSubmitting = true;
+          return async ({ update }) => {
+            isSubmitting = false;
+            showEditModal = false;
+            await update();
+          };
+        }}
+      >
+        <Card.Content class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="space-y-1.5">
+            <Label for="ea-name">Asset Name *</Label>
+            <Input id="ea-name" name="name" bind:value={editName} required />
+          </div>
+          <div class="space-y-1.5">
+            <Label for="ea-serial">Serial Number</Label>
+            <Input id="ea-serial" name="serialNumber" bind:value={editSerial} />
+          </div>
+          <div class="space-y-1.5 md:col-span-2">
+            <Label for="ea-notes">Notes</Label>
+            <Input id="ea-notes" name="notes" bind:value={editNotes} />
+          </div>
+        </Card.Content>
+        <Card.Footer class="flex justify-end gap-2">
+          <Button type="button" variant="outline" onclick={() => (showEditModal = false)}>Cancel</Button>
+          <Button type="submit" disabled={isSubmitting}>Save Changes</Button>
+        </Card.Footer>
+      </form>
+    </Card.Root>
   {/if}
 
   <!-- Disposal Modal -->

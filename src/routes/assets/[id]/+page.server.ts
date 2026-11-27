@@ -167,4 +167,27 @@ export const actions: Actions = {
       return fail(400, { error: message });
     }
   },
+
+  updateAsset: async ({ request, params, locals }) => {
+    if (!locals.org) return fail(400, { error: "Unauthorized" });
+    const formData = await request.formData();
+    const name = String(formData.get("name") || "").trim();
+    const serialNumber = String(formData.get("serialNumber") || "").trim() || null;
+    const notes = String(formData.get("notes") || "").trim() || null;
+
+    if (!name || name.length < 2) {
+      return fail(400, { error: "Asset name is required." });
+    }
+
+    try {
+      await db
+        .update(assets)
+        .set({ name, serialNumber, notes })
+        .where(and(eq(assets.id, params.id), eq(assets.organizationId, locals.org.id)));
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to update asset.";
+      return fail(400, { error: message });
+    }
+  },
 };

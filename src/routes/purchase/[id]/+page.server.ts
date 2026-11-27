@@ -11,7 +11,7 @@ import { organizationAddresses } from "$lib/server/db/schemas/organizations";
 import { products, services, warehouses, units } from "$lib/server/db/schemas/inventories";
 import { taxes, taxComponents } from "$lib/server/db/schemas/taxes";
 import { journals } from "$lib/server/db/schemas/accounting";
-import { postPurchaseInvoice } from "$lib/server/purchase/purchase-service";
+import { postPurchaseInvoice, cancelOrVoidPurchaseDocument } from "$lib/server/purchase/purchase-service";
 
 export const load: PageServerLoad = async ({ params, locals }) => {
   if (!locals.org) {
@@ -44,6 +44,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
       shippingAddressId: purchaseDocs.shippingAddressId,
       createdAt: purchaseDocs.createdAt,
       postedAt: purchaseDocs.postedAt,
+      voidedAt: purchaseDocs.voidedAt,
+      voidReason: purchaseDocs.voidReason,
       vendorName: vendors.name,
       vendorGstin: vendors.gstin,
       vendorCode: vendors.code,
@@ -159,10 +161,34 @@ export const actions: Actions = {
         locals.org.id,
         locals.user?.id,
       );
-      return { success: true };
+      return { success: true, message: "Purchase invoice posted to General Ledger and stock inward recorded." };
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : "Failed to post purchase invoice.";
+      return fail(400, { error: message });
+    }
+  },
+  cancelOrVoid: async ({ request, params, locals }) => {
+    if (!locals.org) return fail(400, { error: "Unauthorized" });
+    const formData = await request.formData();
+    const reason = String(formData.get("reason") || "").trim();
+
+    try {
+      const updated = await cancelOrVoidPurchaseDocument(
+        params.id,
+        locals.org.id,
+        reason,
+      );
+      return {
+        success: true,
+        message:
+          updated.status === "CANCELLED"
+            ? "Purchase draft document cancelled."
+            : "Purchase document voided and accounting/stock entries reversed.",
+      };
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : "Failed to cancel/void purchase document.";
       return fail(400, { error: message });
     }
   },

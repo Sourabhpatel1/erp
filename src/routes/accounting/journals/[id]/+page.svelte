@@ -50,8 +50,14 @@
       </a>
 
       {#if data.journal.status === "DRAFT"}
+        <a href="/accounting/journals/{data.journal.id}/edit">
+          <Button variant="outline" size="sm">Edit Draft</Button>
+        </a>
         <form method="POST" action="?/post" use:enhance>
           <Button type="submit">Post Voucher</Button>
+        </form>
+        <form method="POST" action="?/void" use:enhance>
+          <Button type="submit" variant="destructive" size="sm">Cancel Draft</Button>
         </form>
       {:else if data.journal.status === "POSTED"}
         <form method="POST" action="?/void" use:enhance>

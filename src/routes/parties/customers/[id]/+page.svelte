@@ -536,4 +536,98 @@
       {/if}
     </Card.Content>
   </Card.Root>
+
+  <!-- Customer Ledger & Account Balance -->
+  <Card.Root id="ledger">
+    <Card.Header class="border-b">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <Card.Title class="text-base">Customer Ledger & Account Balance</Card.Title>
+          <Card.Description>
+            {#if data.ledger.linkedAccountName}
+              Linked GL Account: <strong class="font-mono">{data.ledger.linkedAccountCode ? `${data.ledger.linkedAccountCode} — ` : ""}{data.ledger.linkedAccountName}</strong>
+              ({data.ledger.isDedicatedAccount ? "Dedicated Sub-Ledger" : "Shared Control Account"})
+            {:else}
+              No GL account linked.
+            {/if}
+          </Card.Description>
+        </div>
+        <div class="text-right">
+          <div class="text-[11px] uppercase text-muted-foreground font-semibold">Net Receivable Balance</div>
+          <div class="text-xl font-bold font-mono text-primary">
+            {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 }).format(data.ledger.balance / 100)}
+          </div>
+        </div>
+      </div>
+    </Card.Header>
+    <Card.Content class="p-0">
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 border-b bg-muted/20 text-xs">
+        <div>
+          <span class="text-muted-foreground uppercase block">Total Billed (Dr)</span>
+          <span class="font-mono font-bold text-sm">
+            {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 }).format(data.ledger.totalDebit / 100)}
+          </span>
+        </div>
+        <div>
+          <span class="text-muted-foreground uppercase block">Total Credits / Receipts (Cr)</span>
+          <span class="font-mono font-bold text-sm">
+            {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 }).format(data.ledger.totalCredit / 100)}
+          </span>
+        </div>
+        <div>
+          <span class="text-muted-foreground uppercase block">Linked GL Account Balance</span>
+          <span class="font-mono font-bold text-sm">
+            {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 }).format(data.ledger.linkedAccountBalance / 100)}
+          </span>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="bg-muted/40 border-b text-[11px] uppercase text-muted-foreground">
+            <tr>
+              <th class="p-3">Date</th>
+              <th class="p-3">Doc / Voucher #</th>
+              <th class="p-3">Type</th>
+              <th class="p-3">Particulars</th>
+              <th class="p-3 text-right">Debit (₹)</th>
+              <th class="p-3 text-right">Credit (₹)</th>
+              <th class="p-3 text-right">Balance (₹)</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y">
+            {#if data.ledger.entries.length === 0}
+              <tr>
+                <td colspan="7" class="p-6 text-center text-muted-foreground">
+                  No posted transactions found for this customer.
+                </td>
+              </tr>
+            {:else}
+              {#each data.ledger.entries as entry}
+                <tr class="hover:bg-muted/30">
+                  <td class="p-3 whitespace-nowrap font-mono">
+                    {new Date(entry.date).toLocaleDateString("en-IN", { year: "numeric", month: "short", day: "numeric" })}
+                  </td>
+                  <td class="p-3 font-mono font-semibold">
+                    <a href={entry.href} class="text-primary hover:underline">{entry.number}</a>
+                  </td>
+                  <td class="p-3 text-[11px] uppercase text-muted-foreground">{entry.type}</td>
+                  <td class="p-3">{entry.narration}</td>
+                  <td class="p-3 text-right font-mono">
+                    {entry.debit > 0 ? new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 }).format(entry.debit / 100) : "—"}
+                  </td>
+                  <td class="p-3 text-right font-mono">
+                    {entry.credit > 0 ? new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 }).format(entry.credit / 100) : "—"}
+                  </td>
+                  <td class="p-3 text-right font-mono font-bold">
+                    {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 }).format(entry.runningBalance / 100)}
+                  </td>
+                </tr>
+              {/each}
+            {/if}
+          </tbody>
+        </table>
+      </div>
+    </Card.Content>
+  </Card.Root>
 </div>

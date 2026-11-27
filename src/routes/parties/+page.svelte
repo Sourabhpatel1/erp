@@ -129,13 +129,14 @@
           <Table.Head>GST Registration</Table.Head>
           <Table.Head>Default Address & Locations</Table.Head>
           <Table.Head>Default Contact Person</Table.Head>
-          <Table.Head class="text-right w-44">Actions</Table.Head>
+          <Table.Head class="text-right">Balance (₹)</Table.Head>
+          <Table.Head class="text-right w-52">Actions</Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
         {#if filteredList.length === 0}
           <Table.Row>
-            <Table.Cell colspan={6} class="text-center py-12 text-muted-foreground">
+            <Table.Cell colspan={7} class="text-center py-12 text-muted-foreground">
               <div class="flex flex-col items-center justify-center gap-2">
                 {#if activeTab === "customers"}
                   <Users class="h-8 w-8 text-muted-foreground/60" />
@@ -252,9 +253,19 @@
                 {/if}
               </Table.Cell>
 
+              <!-- Balance Column -->
+              <Table.Cell class="text-right font-mono text-xs font-semibold whitespace-nowrap">
+                {new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 }).format((item.balance || 0) / 100)}
+              </Table.Cell>
+
               <!-- Actions Column -->
               <Table.Cell class="text-right">
                 <div class="flex items-center justify-end gap-1.5">
+                  <a href="{profileHref}#ledger">
+                    <Button type="button" variant="ghost" size="sm" class="text-xs h-7 px-2 text-primary cursor-pointer">
+                      Ledger
+                    </Button>
+                  </a>
                   <a href={profileHref}>
                     <Button
                       type="button"

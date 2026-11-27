@@ -235,4 +235,55 @@ export const actions: Actions = {
       return fail(400, { error: message });
     }
   },
+
+  updateDepartment: async ({ request, locals }) => {
+    if (!locals.org) return fail(400, { error: "Unauthorized" });
+    const formData = await request.formData();
+    const id = String(formData.get("id") || "").trim();
+    const name = String(formData.get("name") || "").trim();
+    const code = String(formData.get("code") || "").trim() || null;
+    const description = String(formData.get("description") || "").trim() || null;
+
+    if (!id) return fail(400, { error: "Department ID is required." });
+    if (!name) return fail(400, { error: "Department name is required." });
+
+    try {
+      await db
+        .update(departments)
+        .set({ name, code, description })
+        .where(and(eq(departments.id, id), eq(departments.organizationId, locals.org.id)));
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to update department.";
+      return fail(400, { error: message });
+    }
+  },
+
+  updateStructure: async ({ request, locals }) => {
+    if (!locals.org) return fail(400, { error: "Unauthorized" });
+    const formData = await request.formData();
+    const id = String(formData.get("id") || "").trim();
+    const name = String(formData.get("name") || "").trim();
+    const code = String(formData.get("code") || "").trim() || null;
+    const description = String(formData.get("description") || "").trim() || null;
+
+    if (!id) return fail(400, { error: "Salary structure ID is required." });
+    if (!name) return fail(400, { error: "Structure name is required." });
+
+    try {
+      await db
+        .update(salaryStructures)
+        .set({ name, code, description })
+        .where(
+          and(
+            eq(salaryStructures.id, id),
+            eq(salaryStructures.organizationId, locals.org.id),
+          ),
+        );
+      return { success: true };
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Failed to update salary structure.";
+      return fail(400, { error: message });
+    }
+  },
 };
